@@ -2,10 +2,10 @@ import { BrandingConfig } from '../types';
 
 export const DEFAULT_BRANDING: BrandingConfig = {
   productName: 'Click & Keep',
-  recipientName: 'Palak',
+  recipientName: '',
   tagline: 'Good pics. Weird poses. Core memories.',
   welcomeMessage: 'A little place for your favourite memories.',
-  showRecipientName: true,
+  showRecipientName: false,
   accentTheme: 'butter',
 };
 

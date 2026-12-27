@@ -1,5 +1,6 @@
-import { CapturedPhoto, FrameConfig, PlacedSticker, PlacedCaption } from '../types';
+import { CapturedPhoto, FrameConfig, PlacedSticker, PlacedCaption, PaperTexture, DoodleStroke } from '../types';
 import { getFilter, applyCanvasOverlay } from './filters';
+import { drawCustomStickerOnCanvas } from './stickers';
 
 // Helper to load HTMLImageElement from data URL
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -75,12 +76,81 @@ function drawWashiTape(
   ctx.restore();
 }
 
+// Draw subtle paper textures (cream grain, gingham, lace border, polka dots)
+function drawPaperTexture(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  texture: PaperTexture | undefined
+) {
+  if (!texture || texture === 'plain') return;
+
+  ctx.save();
+  if (texture === 'gingham') {
+    const size = 44;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    for (let x = 0; x < width; x += size * 2) {
+      ctx.fillRect(x, 0, size, height);
+    }
+    ctx.fillStyle = 'rgba(251, 207, 232, 0.22)';
+    for (let y = 0; y < height; y += size * 2) {
+      ctx.fillRect(0, y, width, size);
+    }
+  } else if (texture === 'polka') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    const step = 52;
+    for (let y = 24; y < height; y += step) {
+      const offset = (Math.floor(y / step) % 2) * (step / 2);
+      for (let x = 24 + offset; x < width; x += step) {
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (texture === 'lace') {
+    // Soft scalloped lace trim along all four edges
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    const r = 18;
+    for (let x = r; x < width; x += r * 1.7) {
+      ctx.beginPath();
+      ctx.arc(x, 0, r, 0, Math.PI);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, height, r, Math.PI, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let y = r; y < height; y += r * 1.7) {
+      ctx.beginPath();
+      ctx.arc(0, y, r, -Math.PI / 2, Math.PI / 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(width, y, r, Math.PI / 2, (Math.PI * 3) / 2);
+      ctx.fill();
+    }
+    // Inner stitched line
+    ctx.strokeStyle = 'rgba(244, 114, 182, 0.35)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 8]);
+    ctx.strokeRect(24, 24, width - 48, height - 48);
+  } else if (texture === 'cream-grain') {
+    ctx.fillStyle = 'rgba(31, 29, 29, 0.025)';
+    for (let i = 0; i < 650; i++) {
+      // Deterministic pseudo-random dots so preview doesn't flicker
+      const px = ((i * 7919) % 1000) / 1000 * width;
+      const py = ((i * 6271) % 1000) / 1000 * height;
+      ctx.fillRect(px, py, 2, 2);
+    }
+  }
+  ctx.restore();
+}
+
 // High resolution canvas composition engine
 export async function renderCompositionToCanvas(
   photos: CapturedPhoto[],
   frameConfig: FrameConfig,
   stickers: PlacedSticker[] = [],
-  captions: PlacedCaption[] = []
+  captions: PlacedCaption[] = [],
+  doodles: DoodleStroke[] = []
 ): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
@@ -128,6 +198,9 @@ export async function renderCompositionToCanvas(
   // 1. Draw Background
   ctx.fillStyle = frameConfig.backgroundColor;
   ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+  // Subtle paper texture
+  drawPaperTexture(ctx, canvasWidth, canvasHeight, frameConfig.paperTexture);
 
   // Background subtle border or grain if dark/kraft
   if (frameConfig.backgroundColor === '#18181B' || frameConfig.backgroundColor === '#1F1D1D') {
@@ -433,7 +506,9 @@ export async function renderCompositionToCanvas(
     ctx.rotate((st.rotation * Math.PI) / 180);
     ctx.scale(st.scale, st.scale);
 
-    if (st.emoji) {
+    if (st.svgType) {
+      drawCustomStickerOnCanvas(ctx, st.svgType, 96);
+    } else if (st.emoji) {
       ctx.font = '64px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -472,6 +547,25 @@ export async function renderCompositionToCanvas(
 
     ctx.fillStyle = cap.color;
     ctx.fillText(cap.text, 0, 0);
+    ctx.restore();
+  });
+
+  // 5. Render Hand-Drawn Doodle Strokes
+  doodles.forEach((stroke) => {
+    if (stroke.points.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = stroke.color;
+    ctx.lineWidth = stroke.width * (canvasWidth / 380);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    stroke.points.forEach((pt, idx) => {
+      const px = (pt.x / 100) * canvasWidth;
+      const py = (pt.y / 100) * canvasHeight;
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
     ctx.restore();
   });
 
@@ -535,4 +629,86 @@ function renderFilteredPhotoToCanvas(
     targetCtx.stroke();
   }
   targetCtx.restore();
+}
+
+/** Same filter and overlay path the strip uses, returned as a JPEG preview. */
+export async function renderPhotoPreview(
+  photo: CapturedPhoto,
+  width = 720,
+  height = 540
+): Promise<string> {
+  const img = await loadImage(photo.filteredDataUrl || photo.originalDataUrl);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = Math.max(1, Math.round(height));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return photo.originalDataUrl;
+
+  renderFilteredPhotoToCanvas(
+    ctx,
+    img,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+    photo,
+    0,
+    'transparent',
+    0
+  );
+
+  return canvas.toDataURL('image/jpeg', 0.86);
+}
+
+/**
+ * Wraps a rendered strip/card onto a 1080x1920 (9:16) IG Story aesthetic backdrop.
+ */
+export async function renderStoryCardCanvas(
+  photos: CapturedPhoto[],
+  frameConfig: FrameConfig,
+  stickers: PlacedSticker[] = [],
+  captions: PlacedCaption[] = [],
+  doodles: DoodleStroke[] = []
+): Promise<HTMLCanvasElement> {
+  const stripCanvas = await renderCompositionToCanvas(photos, frameConfig, stickers, captions, doodles);
+  const story = document.createElement('canvas');
+  story.width = 1080;
+  story.height = 1920;
+  const ctx = story.getContext('2d');
+  if (!ctx) return stripCanvas;
+
+  // Soft pastel gradient backdrop
+  const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
+  grad.addColorStop(0, '#FFF1F2');
+  grad.addColorStop(0.5, '#FDFBF7');
+  grad.addColorStop(1, '#F3E8FF');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  // Subtle decorative dots
+  drawPaperTexture(ctx, 1080, 1920, 'cream-grain');
+
+  // Fit strip cleanly inside 1080x1920 with generous breathing room
+  const maxW = 860;
+  const maxH = 1580;
+  const scale = Math.min(maxW / stripCanvas.width, maxH / stripCanvas.height);
+  const drawW = stripCanvas.width * scale;
+  const drawH = stripCanvas.height * scale;
+  const drawX = (1080 - drawW) / 2;
+  const drawY = (1920 - drawH) / 2 - 20;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(31, 29, 29, 0.18)';
+  ctx.shadowBlur = 40;
+  ctx.shadowOffsetY = 18;
+  ctx.drawImage(stripCanvas, drawX, drawY, drawW, drawH);
+  ctx.restore();
+
+  // Tiny watermark at bottom
+  ctx.fillStyle = 'rgba(31, 29, 29, 0.55)';
+  ctx.font = '700 26px "Caveat", cursive';
+  ctx.textAlign = 'center';
+  ctx.fillText('made in my little booth · click & keep ♡', 540, 1850);
+
+  return story;
 }

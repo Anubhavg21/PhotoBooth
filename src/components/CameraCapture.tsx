@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Camera, SwitchCamera, Play, RotateCcw, Upload, Sparkles, Check, Trash2, AlertCircle, Pause, Sliders, ArrowRight } from 'lucide-react';
+import { Camera, SwitchCamera, Play, RotateCcw, Upload, Sparkles, Trash2, AlertCircle, Pause, Video, Layers } from 'lucide-react';
 import { ShotCount, CountdownDuration, CapturedPhoto, BrandingConfig } from '../types';
 import { useCamera } from '../hooks/useCamera';
 import { playCountdownBeep, playCameraShutterSound } from '../utils/audio';
+import { SpatialStage3D, SpatialMode, SpatialShader } from './SpatialStage3D';
+import { recordCanvasLoop } from '../utils/videoRecorder';
+import { triggerBlobDownload } from '../utils/downloadHelper';
 
 interface CameraCaptureProps {
   onSessionComplete: (photos: CapturedPhoto[]) => void;
@@ -10,6 +13,7 @@ interface CameraCaptureProps {
   onUseSamplePhotos: (count: ShotCount) => void;
   initialShotCount?: ShotCount;
   branding?: BrandingConfig;
+  preferredFilter?: string;
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -20,11 +24,24 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
   onUseSamplePhotos,
   initialShotCount = 4,
   branding,
+  preferredFilter = 'original',
 }) => {
   // Settings
   const [shotCount, setShotCount] = useState<ShotCount>(initialShotCount);
   const [countdownDuration, setCountdownDuration] = useState<CountdownDuration>(3);
   const [photos, setPhotos] = useState<CapturedPhoto[]>([]);
+  const [activeBoothFilter, setActiveBoothFilter] = useState<string>(preferredFilter || 'soft-milk');
+  const [ringLight, setRingLight] = useState<boolean>(false);
+  const [spatialMode, setSpatialMode] = useState<SpatialMode>('orbit');
+  const [spatialShader, setSpatialShader] = useState<SpatialShader>('holo');
+  const [doubleExposure, setDoubleExposure] = useState<boolean>(false);
+  const [isRecordingClip, setIsRecordingClip] = useState<boolean>(false);
+  const [clipProgress, setClipProgress] = useState<number>(0);
+
+  const stageCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const motionBufferRef = useRef<string[]>([]);
+  const doubleExposureRef = useRef<boolean>(false);
+  doubleExposureRef.current = doubleExposure;
 
   // Capture State
   const [isCountingDown, setIsCountingDown] = useState(false);
@@ -39,6 +56,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
   const countdownDurationRef = useRef<CountdownDuration>(3);
   const isAutoSequenceRef = useRef<boolean>(false);
   const isSingleCapturingRef = useRef<boolean>(false);
+  const preferredFilterRef = useRef(preferredFilter);
 
   // Hook for camera
   const { videoRef, state: cameraState, startCamera, stopCamera, switchCamera, captureFrame } = useCamera();
@@ -59,6 +77,10 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
     countdownDurationRef.current = countdownDuration;
   }, [countdownDuration]);
 
+  useEffect(() => {
+    preferredFilterRef.current = activeBoothFilter || 'original';
+  }, [activeBoothFilter]);
+
   // Start camera on mount & clean up
   useEffect(() => {
     startCamera('user');
@@ -69,6 +91,33 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
     };
   }, [startCamera, stopCamera]);
 
+  // Ring buffer of ~1.2s pre-shutter candid motion frames
+  useEffect(() => {
+    if (!cameraState.isActive) return;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = 320;
+    offscreen.height = 240;
+    const ctx = offscreen.getContext('2d');
+
+    const timer = window.setInterval(() => {
+      const video = videoRef.current;
+      if (!video || !ctx || video.readyState < 2) return;
+      ctx.save();
+      if (cameraState.facingMode === 'user') {
+        ctx.translate(offscreen.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, 0, 0, offscreen.width, offscreen.height);
+      ctx.restore();
+      const frameUrl = offscreen.toDataURL('image/jpeg', 0.65);
+      const next = [...motionBufferRef.current, frameUrl];
+      if (next.length > 10) next.shift();
+      motionBufferRef.current = next;
+    }, 120);
+
+    return () => window.clearInterval(timer);
+  }, [cameraState.isActive, cameraState.facingMode]);
+
   // Execute snapshot
   const takeSnapshot = useCallback(() => {
     playCameraShutterSound();
@@ -78,16 +127,64 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
     const frame = captureFrame();
     if (!frame) return null;
 
+    const motionSnap = [...motionBufferRef.current, frame];
+    const ghostSource =
+      doubleExposureRef.current && photosRef.current.length > 0
+        ? photosRef.current[photosRef.current.length - 1].originalDataUrl
+        : null;
+
     const newPhoto: CapturedPhoto = {
       id: `photo_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       originalDataUrl: frame,
-      filterId: 'original',
+      filterId: preferredFilterRef.current || 'original',
       filterIntensity: 80,
       timestamp: Date.now(),
+      motionFrames: motionSnap,
     };
+
+    // If Double Exposure is active, blend the ghost frame into originalDataUrl asynchronously
+    if (ghostSource) {
+      const imgA = new Image();
+      const imgB = new Image();
+      imgA.onload = () => {
+        imgB.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = imgB.width;
+          c.height = imgB.height;
+          const cctx = c.getContext('2d');
+          if (!cctx) return;
+          cctx.drawImage(imgB, 0, 0);
+          cctx.globalAlpha = 0.48;
+          cctx.globalCompositeOperation = 'screen';
+          cctx.drawImage(imgA, 0, 0, c.width, c.height);
+          const blended = c.toDataURL('image/jpeg', 0.92);
+          setPhotos((prev) =>
+            prev.map((p) => (p.id === newPhoto.id ? { ...p, originalDataUrl: blended } : p))
+          );
+        };
+        imgB.src = frame;
+      };
+      imgA.src = ghostSource;
+    }
 
     return newPhoto;
   }, [captureFrame]);
+
+  const handleRecord6sClip = async () => {
+    const canvas = stageCanvasRef.current;
+    if (!canvas || isRecordingClip || !cameraState.isActive) return;
+    setIsRecordingClip(true);
+    setClipProgress(0);
+    try {
+      const clip = await recordCanvasLoop(canvas, 6000, (pct) => setClipProgress(pct));
+      triggerBlobDownload(clip.blob, `spatial-cam-${Date.now()}.${clip.extension}`);
+    } catch (e) {
+      console.error('Camcorder clip error', e);
+    } finally {
+      setIsRecordingClip(false);
+      setClipProgress(0);
+    }
+  };
 
   // --------------------------------------------------------------------------
   // BULLETPROOF AUTO MULTI-SHOT SEQUENCE
@@ -107,11 +204,11 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
       // 1. Pause between shots (3 seconds) so the user can change poses!
       if (currentCount > 0) {
         const posePrompts = [
-          'Change your pose! ✌️',
-          'Silly face time! 😜',
-          'Big smile! ✨',
-          'Main character energy! 🕶️',
-          'Strike a classic look! 📸',
+          'tiny peace sign ✌️',
+          'be unserious for a sec 😜',
+          'soft little smile 🫶',
+          'main character moment ✨',
+          'strike a classic look 📸',
         ];
         const promptText = posePrompts[(currentCount - 1) % posePrompts.length];
 
@@ -201,11 +298,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
       // If user specifically picked "1 Shot" mode in the selector, auto-proceed
       if (shotCountRef.current === 1) {
         await delay(600);
-        if (onProceedToEdit) {
-          onProceedToEdit(nextPhotos);
-        } else {
-          onSessionComplete(nextPhotos);
-        }
+        onSessionComplete(nextPhotos);
       }
     }
 
@@ -242,7 +335,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
           const newPhoto: CapturedPhoto = {
             id: `upload_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
             originalDataUrl: result,
-            filterId: 'original',
+            filterId: preferredFilterRef.current || 'original',
             filterIntensity: 80,
             timestamp: Date.now(),
           };
@@ -262,46 +355,29 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
   const friendName = branding?.showRecipientName && branding.recipientName ? branding.recipientName : null;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-4 sm:py-6 flex flex-col gap-5">
+    <div className="max-w-5xl mx-auto px-4 py-4 sm:py-6 flex flex-col gap-4 text-[#FAFAFA]">
       {/* Top Header / Mode Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-2xl border-2 border-[#1F1D1D]/15 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 glass-panel p-4 rounded-2xl">
         <div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-[#1F1D1D] font-display">
-            The Photo Booth
-          </h2>
-          <p className="text-xs text-[#52525B] font-medium">
+          <div className="flex items-center gap-2">
+            <h2 className="text-xl sm:text-2xl font-black text-white font-display">
+              3D Spatial Camera
+            </h2>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-400/15 text-cyan-300 border border-cyan-400/30">
+              LIVE WEBGL
+            </span>
+          </div>
+          <p className="text-xs text-zinc-400 font-medium mt-0.5">
             {photos.length === 0
-              ? 'Snap 1 photo, multiple shots, or use Auto 4-Shot hands-free!'
-              : `${photos.length} photo${photos.length > 1 ? 's' : ''} captured • Proceed anytime to frame & edit!`}
+              ? 'Drag to tilt the 3D stage, pick a shader, and snap 1 or 4 shots.'
+              : `${photos.length} shot${photos.length > 1 ? 's' : ''} captured • ready for 3D Studio`}
           </p>
         </div>
 
-        {/* Shot Count and Timer controls */}
+        {/* Timer & Shot controls */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Shot Count selection */}
-          <div className="flex items-center bg-[#F5EFEB] p-1 rounded-xl border border-black/10">
-            <span className="text-[11px] font-bold text-gray-500 px-2">Manual Target:</span>
-            {([1, 3, 4, 6] as ShotCount[]).map((count) => (
-              <button
-                key={count}
-                disabled={isAutoSequence || isCountingDown}
-                onClick={() => {
-                  setShotCount(count);
-                }}
-                className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                  shotCount === count
-                    ? 'bg-[#1F1D1D] text-[#FEF08A] shadow-sm'
-                    : 'text-gray-600 hover:text-black disabled:opacity-40'
-                }`}
-              >
-                {count === 1 ? '1 (Single)' : count === 4 ? '4 (Auto/Strip)' : `${count} Shots`}
-              </button>
-            ))}
-          </div>
-
-          {/* Countdown timer selection */}
-          <div className="flex items-center bg-[#F5EFEB] p-1 rounded-xl border border-black/10">
-            <span className="text-[11px] font-bold text-gray-500 px-2">Timer:</span>
+          <div className="flex items-center bg-black/40 p-1 rounded-xl border border-white/10">
+            <span className="text-[11px] font-bold text-zinc-400 px-2">Timer:</span>
             {([1, 3, 5] as CountdownDuration[]).map((sec) => (
               <button
                 key={sec}
@@ -309,8 +385,8 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
                 onClick={() => setCountdownDuration(sec)}
                 className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                   countdownDuration === sec
-                    ? 'bg-[#1F1D1D] text-[#FEF08A] shadow-sm'
-                    : 'text-gray-600 hover:text-black disabled:opacity-40'
+                    ? 'bg-cyan-300 text-[#09090B]'
+                    : 'text-zinc-400 hover:text-white disabled:opacity-40'
                 }`}
               >
                 {sec}s
@@ -320,22 +396,67 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
         </div>
       </div>
 
-      {/* Camera Live View Box */}
-      <div className="relative w-full aspect-[4/3] sm:aspect-[16/11] max-h-[520px] bg-neutral-900 rounded-3xl overflow-hidden border-4 border-[#1F1D1D] shadow-scrapbook flex items-center justify-center">
+      {/* 3D Camera Live View Box */}
+      <div
+        className={`relative w-full aspect-[4/3] sm:aspect-[16/10] max-h-[540px] bg-[#0B0B10] rounded-3xl overflow-hidden border border-white/15 shadow-[0_25px_70px_rgba(0,0,0,0.75)] flex items-center justify-center transition-all ${
+          ringLight ? 'ring-8 ring-cyan-200/70 shadow-[0_0_65px_rgba(34,211,238,0.45)]' : ''
+        }`}
+      >
+        {/* Hidden underlying video element driving VideoTexture & captureFrame */}
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className="absolute w-px h-px opacity-0 pointer-events-none"
+        />
+
+        {/* Real-time 3D WebGL Viewfinder */}
+        {cameraState.isActive && (
+          <SpatialStage3D
+            videoElement={videoRef.current}
+            videoActive={cameraState.isActive}
+            ghostUrl={
+              doubleExposure && photos.length > 0
+                ? photos[photos.length - 1].originalDataUrl
+                : null
+            }
+            mode={spatialMode}
+            shader={spatialShader}
+            mirrored={cameraState.facingMode === 'user'}
+            autoSpin={spatialMode === 'cube'}
+            interactive={true}
+            className="w-full h-full"
+            onCanvasReady={(c) => {
+              stageCanvasRef.current = c;
+            }}
+          />
+        )}
+
+        {/* Soft Ring-Light Glow Overlay */}
+        {ringLight && (
+          <div
+            className="absolute inset-0 pointer-events-none z-20"
+            style={{
+              boxShadow: 'inset 0 0 70px 22px rgba(224, 242, 254, 0.35)',
+            }}
+          />
+        )}
+
         {/* Flash Overlay */}
         {isFlashing && (
           <div className="absolute inset-0 bg-white z-40 animate-flash pointer-events-none" />
         )}
 
-        {/* Between Shots Pose Prompt Overlay (Auto Sequence) */}
+        {/* Between Shots Pose Prompt Overlay */}
         {betweenShotsPrompt && (
-          <div className="absolute top-6 inset-x-6 z-30 flex items-center justify-between bg-[#FEF08A] border-3 border-[#1F1D1D] px-4 py-2.5 rounded-2xl shadow-button animate-bounce">
-            <span className="text-xs sm:text-sm font-black text-[#1F1D1D] font-display">
+          <div className="absolute top-6 inset-x-6 z-30 flex items-center justify-between bg-cyan-300 text-[#09090B] px-4 py-2.5 rounded-2xl shadow-lg animate-bounce">
+            <span className="text-xs sm:text-sm font-black font-display">
               {betweenShotsPrompt}
             </span>
             <button
               onClick={stopAutoMultiShotSequence}
-              className="text-xs font-extrabold text-white bg-[#1F1D1D] px-2.5 py-1 rounded-lg hover:bg-black"
+              className="text-xs font-extrabold text-white bg-[#09090B] px-2.5 py-1 rounded-lg"
             >
               Pause
             </button>
@@ -344,66 +465,55 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
 
         {/* Countdown Overlay */}
         {isCountingDown && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/40 backdrop-blur-xs">
-            <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[#FEF08A] border-4 border-[#1F1D1D] shadow-button flex items-center justify-center animate-pulse">
-              <span className="text-5xl sm:text-7xl font-black font-display text-[#1F1D1D]">
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/50 backdrop-blur-xs">
+            <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-cyan-300/20 border-2 border-cyan-300 shadow-[0_0_50px_rgba(34,211,238,0.5)] flex items-center justify-center animate-pulse">
+              <span className="text-5xl sm:text-7xl font-black font-display text-cyan-300">
                 {countdownValue}
               </span>
             </div>
-            <p className="mt-4 text-white font-extrabold text-lg sm:text-xl font-display tracking-wide drop-shadow-md">
-              {countdownValue === 1 ? 'Say Cheese! 📸' : 'Get Ready!'}
+            <p className="mt-4 text-white font-extrabold text-lg sm:text-xl font-display tracking-wide">
+              {countdownValue === 1 ? 'Hold still ✨' : 'Get Ready'}
             </p>
           </div>
         )}
 
-        {/* Video stream */}
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className={`w-full h-full object-cover ${
-            cameraState.facingMode === 'user' ? 'scale-x-[-1]' : ''
-          } ${cameraState.isActive ? 'block' : 'hidden'}`}
-        />
-
         {/* Camera Permission / Error Fallback UI */}
         {!cameraState.isActive && (
-          <div className="absolute inset-0 p-6 flex flex-col items-center justify-center text-center bg-[#FDFBF7] text-[#1F1D1D]">
+          <div className="absolute inset-0 p-6 flex flex-col items-center justify-center text-center bg-[#09090B] text-white">
             {cameraState.isLoading ? (
               <div className="flex flex-col items-center gap-3">
-                <div className="w-12 h-12 rounded-full border-4 border-[#1F1D1D] border-t-[#FEF08A] animate-spin" />
-                <p className="font-bold text-sm">Requesting camera access...</p>
+                <div className="w-12 h-12 rounded-full border-4 border-white/20 border-t-cyan-300 animate-spin" />
+                <p className="font-bold text-sm text-zinc-300">Initializing 3D camera...</p>
               </div>
             ) : (
               <div className="max-w-md flex flex-col items-center gap-3">
-                <div className="w-14 h-14 rounded-2xl bg-[#FEF08A] border-2 border-[#1F1D1D] flex items-center justify-center shadow-button">
-                  <AlertCircle className="w-7 h-7 text-[#1F1D1D]" />
+                <div className="w-14 h-14 rounded-2xl bg-cyan-400/15 border border-cyan-400/30 flex items-center justify-center">
+                  <AlertCircle className="w-7 h-7 text-cyan-300" />
                 </div>
                 <h3 className="text-lg font-extrabold font-display">Camera Offline or Restricted</h3>
-                <p className="text-xs text-gray-600 leading-relaxed">
+                <p className="text-xs text-zinc-400 leading-relaxed">
                   {cameraState.error ||
-                    'Please grant camera permissions in your browser bar, or simply upload photos from your phone gallery.'}
+                    'Grant camera permissions in your browser, or upload photos from your device to build a 3D memory.'}
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
                   <button
                     onClick={() => startCamera()}
-                    className="px-4 py-2 bg-[#1F1D1D] text-[#FEF08A] font-bold text-xs rounded-xl shadow-button active:scale-95 transition-all"
+                    className="px-4 py-2 bg-white text-[#09090B] font-bold text-xs rounded-xl active:scale-95 transition-all"
                   >
                     Retry Camera
                   </button>
                   <button
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-4 py-2 bg-white text-[#1F1D1D] border-2 border-[#1F1D1D] font-bold text-xs rounded-xl shadow-button active:scale-95 transition-all"
+                    className="px-4 py-2 glass-pill text-white font-bold text-xs rounded-xl active:scale-95 transition-all"
                   >
-                    Upload from Gallery
+                    Upload Photos
                   </button>
                   <button
                     onClick={() => onUseSamplePhotos(shotCount)}
-                    className="px-4 py-2 bg-[#FBCFE8] text-[#1F1D1D] border-2 border-[#1F1D1D] font-bold text-xs rounded-xl shadow-button active:scale-95 transition-all"
+                    className="px-4 py-2 bg-cyan-300 text-[#09090B] font-bold text-xs rounded-xl active:scale-95 transition-all"
                   >
-                    Use Sample Photos
+                    Try 3D Demo
                   </button>
                 </div>
               </div>
@@ -411,32 +521,109 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
           </div>
         )}
 
-        {/* Live Camera Overlays & Flip Switch */}
+        {/* Live Camera Overlays & 3D Mode Switchers */}
         {cameraState.isActive && (
           <>
-            <div className="absolute top-4 left-4 z-20 flex items-center gap-2 bg-black/60 backdrop-blur-sm text-white px-2.5 py-1 rounded-full text-xs font-mono font-bold">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-              <span>LIVE BOOTH</span>
+            <div className="absolute top-4 left-4 z-20 flex items-center gap-2 bg-black/60 backdrop-blur-sm border border-white/10 text-white px-2.5 py-1 rounded-full text-[11px] font-mono font-bold">
+              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+              <span>3D LIVE</span>
             </div>
 
-            <div className="absolute bottom-4 left-4 z-20 bg-black/60 backdrop-blur-sm text-[#FEF08A] px-2.5 py-1 rounded-md text-xs font-mono font-bold tracking-wider">
-              {photos.length === 0 ? 'READY TO SNAP' : `${photos.length} SHOT${photos.length > 1 ? 'S' : ''} CAPTURED`}
+            <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+              <button
+                onClick={() => setDoubleExposure((v) => !v)}
+                title="Double Exposure: ghost previous shot over live camera"
+                className={`px-3 h-10 rounded-full border text-xs font-extrabold flex items-center gap-1.5 active:scale-90 transition-all cursor-pointer ${
+                  doubleExposure
+                    ? 'bg-purple-400 text-[#09090B] border-purple-300'
+                    : 'bg-black/60 text-white border-white/15 hover:bg-black/80'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{doubleExposure ? '2x Exp On' : '2x Exp'}</span>
+              </button>
+
+              <button
+                onClick={() => setRingLight((v) => !v)}
+                title="Soft ring-light glow"
+                className={`px-3 h-10 rounded-full border text-xs font-extrabold flex items-center gap-1.5 active:scale-90 transition-all cursor-pointer ${
+                  ringLight
+                    ? 'bg-cyan-300 text-[#09090B] border-cyan-300'
+                    : 'bg-black/60 text-white border-white/15 hover:bg-black/80'
+                }`}
+              >
+                <span>✨</span>
+                <span className="hidden sm:inline">{ringLight ? 'Light On' : 'Ring Light'}</span>
+              </button>
+
+              <button
+                onClick={switchCamera}
+                title="Flip camera"
+                className="w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white border border-white/15 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+              >
+                <SwitchCamera className="w-5 h-5" />
+              </button>
             </div>
 
-            {/* Camera switch toggle button */}
-            <button
-              onClick={switchCamera}
-              title="Flip camera (front/back)"
-              className="absolute top-4 right-4 z-20 w-11 h-11 rounded-full bg-white/90 hover:bg-white text-[#1F1D1D] border-2 border-[#1F1D1D] shadow-button flex items-center justify-center active:scale-90 transition-all"
-            >
-              <SwitchCamera className="w-5 h-5" />
-            </button>
+            {/* Bottom 3D Stage & Shader Pills */}
+            <div className="absolute bottom-3 inset-x-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+              <div className="flex items-center gap-1 bg-black/65 backdrop-blur-md p-1 rounded-full border border-white/10 pointer-events-auto">
+                {(
+                  [
+                    { id: 'card', label: 'Card' },
+                    { id: 'orbit', label: 'Orbit' },
+                    { id: 'prism', label: 'Prism' },
+                    { id: 'crt', label: 'CRT' },
+                    { id: 'cube', label: 'Cube' },
+                  ] as { id: SpatialMode; label: string }[]
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => setSpatialMode(m.id)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                      spatialMode === m.id
+                        ? 'bg-cyan-300 text-[#09090B]'
+                        : 'text-zinc-300 hover:text-white'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="hidden sm:flex items-center gap-1 bg-black/65 backdrop-blur-md p-1 rounded-full border border-white/10 pointer-events-auto">
+                {(
+                  [
+                    { id: 'natural', label: 'Natural' },
+                    { id: 'holo', label: 'Holo' },
+                    { id: 'cyber', label: 'Cyber' },
+                    { id: 'fisheye', label: 'Fisheye' },
+                    { id: 'kaleido', label: 'Prism' },
+                    { id: 'bloom', label: 'Bloom' },
+                    { id: 'noir', label: 'Noir' },
+                    { id: 'golden', label: 'Golden' },
+                  ] as { id: SpatialShader; label: string }[]
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => setSpatialShader(s.id)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                      spatialShader === s.id
+                        ? 'bg-purple-400 text-[#09090B]'
+                        : 'text-zinc-300 hover:text-white'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </>
         )}
       </div>
 
       {/* Controls Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border-2 border-[#1F1D1D]/15 shadow-sm">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 glass-panel p-4 rounded-2xl">
         {/* Left: Upload Fallback & Retake */}
         <div className="flex items-center gap-2 order-2 sm:order-1">
           <input
@@ -450,17 +637,17 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={photos.length >= 6 || isCountingDown || isAutoSequence}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border border-black/20 hover:bg-black/5 disabled:opacity-40 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl glass-pill text-zinc-200 hover:bg-white/10 disabled:opacity-40 transition-colors cursor-pointer"
           >
             <Upload className="w-4 h-4" />
-            <span>Upload Photos</span>
+            <span>Upload</span>
           </button>
 
           {photos.length > 0 && (
             <button
               onClick={retakeAll}
               disabled={isCountingDown}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border border-rose-300 text-rose-600 hover:bg-rose-50 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border border-rose-400/30 text-rose-300 hover:bg-rose-500/10 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Restart</span>
@@ -473,61 +660,46 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
           {isAutoSequence ? (
             <button
               onClick={stopAutoMultiShotSequence}
-              className="flex items-center gap-2 bg-[#1F1D1D] hover:bg-black text-[#FEF08A] font-black text-sm px-5 py-3 rounded-2xl border-2 border-[#1F1D1D] shadow-button active:scale-95 transition-all cursor-pointer"
+              className="flex items-center gap-2 bg-rose-500 text-white font-black text-sm px-5 py-3 rounded-2xl active:scale-95 transition-all cursor-pointer"
             >
               <Pause className="w-4 h-4" />
               <span>Pause Auto</span>
             </button>
           ) : photos.length === 0 ? (
             <>
-              {/* Auto 4-Shot Button */}
               <button
                 onClick={startAutoMultiShotSequence}
                 disabled={isCountingDown || !cameraState.isActive}
-                className="flex items-center gap-2 bg-[#1F1D1D] hover:bg-[#333033] text-[#FEF08A] font-black text-xs sm:text-sm px-4 sm:px-5 py-3.5 rounded-2xl border-2 border-[#1F1D1D] shadow-button active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+                className="flex items-center gap-2 bg-white hover:bg-cyan-300 text-[#09090B] font-black text-xs sm:text-sm px-5 py-3.5 rounded-2xl shadow-[0_0_25px_rgba(34,211,238,0.25)] active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>Auto 4-Shot (Hands-Free)</span>
+                <span>Auto 4-Shot</span>
               </button>
 
-              {/* Single Manual Snap Button */}
               <button
                 onClick={snapSinglePhoto}
                 disabled={isCountingDown || !cameraState.isActive}
-                title="Take 1 photo manually"
-                className="flex items-center gap-2 px-4 sm:px-5 py-3.5 rounded-2xl bg-[#FEF08A] hover:bg-[#FDE047] text-[#1F1D1D] border-2 border-[#1F1D1D] font-black text-xs sm:text-sm shadow-button active:scale-90 disabled:opacity-40 transition-all cursor-pointer"
+                className="flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-cyan-300 hover:bg-cyan-200 text-[#09090B] font-black text-xs sm:text-sm active:scale-90 disabled:opacity-40 transition-all cursor-pointer"
               >
                 <Camera className="w-5 h-5" />
-                <span>Snap Photo (Manual)</span>
+                <span>Snap Photo</span>
               </button>
             </>
           ) : (
-            <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap justify-center">
-              {/* Primary: Proceed to Edit & Frame directly */}
-              <button
-                onClick={() => (onProceedToEdit ? onProceedToEdit(photos) : onSessionComplete(photos))}
-                className="flex items-center gap-2 bg-[#1F1D1D] hover:bg-black text-[#FEF08A] font-extrabold text-xs sm:text-sm px-4 sm:px-5 py-3 rounded-2xl border-2 border-[#1F1D1D] shadow-button active:scale-95 transition-all cursor-pointer"
-              >
-                <Sliders className="w-4 h-4 text-emerald-400" />
-                <span>Proceed to Edit ({photos.length} Photo{photos.length > 1 ? 's' : ''}) →</span>
-              </button>
-
-              {/* Secondary: Auto 5 Ready Styles */}
+            <div className="flex items-center gap-2.5 flex-wrap justify-center">
               <button
                 onClick={() => onSessionComplete(photos)}
-                className="flex items-center gap-1.5 bg-[#FEF08A] hover:bg-[#FDE047] text-[#1F1D1D] font-extrabold text-xs sm:text-sm px-3.5 sm:px-4 py-3 rounded-2xl border-2 border-[#1F1D1D] shadow-button active:scale-95 transition-all cursor-pointer"
+                className="flex items-center gap-2 bg-cyan-300 hover:bg-cyan-200 text-[#09090B] font-black text-xs sm:text-sm px-5 py-3 rounded-2xl shadow-[0_0_25px_rgba(34,211,238,0.3)] active:scale-95 transition-all cursor-pointer"
               >
-                <Sparkles className="w-4 h-4 text-amber-600" />
-                <span>Auto Styles ({photos.length})</span>
+                <Sparkles className="w-4 h-4" />
+                <span>Open in 3D Studio</span>
               </button>
 
-              {/* Manual Snap Another Photo (if less than 6) */}
               {photos.length < 6 && (
                 <button
                   onClick={snapSinglePhoto}
                   disabled={isCountingDown || !cameraState.isActive}
-                  className="flex items-center gap-1.5 bg-white hover:bg-gray-100 text-[#1F1D1D] font-bold text-xs sm:text-sm px-3 py-3 rounded-2xl border-2 border-[#1F1D1D] shadow-button active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
-                  title="Add another photo to this strip"
+                  className="flex items-center gap-1.5 glass-pill hover:bg-white/15 text-white font-bold text-xs sm:text-sm px-4 py-3 rounded-2xl active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
                 >
                   <Camera className="w-4 h-4" />
                   <span>+ Snap #{photos.length + 1}</span>
@@ -537,47 +709,57 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
           )}
         </div>
 
-        {/* Right: Quick Demo fallback */}
-        <div className="order-3">
+        {/* Right: 6s Camcorder & Demo fallback */}
+        <div className="order-3 flex items-center gap-2">
+          <button
+            onClick={handleRecord6sClip}
+            disabled={!cameraState.isActive || isRecordingClip || isAutoSequence}
+            className="flex items-center gap-1.5 text-xs font-bold text-rose-300 hover:text-white glass-pill px-3 py-2 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+            title="Record a 6-second live optical video clip"
+          >
+            <Video className="w-3.5 h-3.5" />
+            <span>{isRecordingClip ? `Rec ${clipProgress}%` : '6s Clip'}</span>
+          </button>
+
           <button
             onClick={() => onUseSamplePhotos(shotCount)}
-            className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 px-3 py-2 rounded-xl border border-purple-200 transition-colors"
+            className="flex items-center gap-1.5 text-xs font-semibold text-purple-300 hover:text-white glass-pill px-3 py-2 rounded-xl transition-colors cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Try Sample Shots</span>
+            <span>Sample Roll</span>
           </button>
         </div>
       </div>
 
       {/* Thumbnails Tray of Captured Photos */}
-      <div className="bg-[#F5EFEB] p-3.5 sm:p-4 rounded-2xl border-2 border-black/10">
-        <div className="flex items-center justify-between pb-2 mb-3 border-b border-black/10">
+      <div className="glass-panel p-4 rounded-2xl">
+        <div className="flex items-center justify-between pb-2 mb-3 border-b border-white/10">
           <div className="flex items-center gap-2">
-            <span className="text-xs sm:text-sm font-bold text-gray-800 font-display">
-              Captured Shots ({photos.length})
+            <span className="text-xs sm:text-sm font-bold text-white font-display">
+              Captured Roll ({photos.length})
             </span>
             {photos.length > 0 && (
-              <span className="text-[10px] sm:text-[11px] text-emerald-800 font-bold bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full">
-                ✓ Ready to frame & download!
+              <span className="text-[10px] text-cyan-300 font-bold bg-cyan-400/10 border border-cyan-400/30 px-2 py-0.5 rounded-full">
+                ready for 3D
               </span>
             )}
           </div>
 
           {photos.length > 0 && (
             <button
-              onClick={() => (onProceedToEdit ? onProceedToEdit(photos) : onSessionComplete(photos))}
-              className="text-xs font-black text-[#1F1D1D] hover:underline flex items-center gap-1 cursor-pointer bg-white px-2.5 py-1 rounded-lg border border-black/15 shadow-xs"
+              onClick={() => onSessionComplete(photos)}
+              className="text-xs font-black text-cyan-300 hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>Done with {photos.length} Photo{photos.length > 1 ? 's' : ''} →</span>
+              <span>Open 3D Studio →</span>
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap gap-2.5 sm:gap-3 items-center">
+        <div className="flex flex-wrap gap-2.5 items-center">
           {photos.map((photo, idx) => (
             <div
               key={photo.id}
-              className="relative w-20 h-24 sm:w-24 sm:h-28 rounded-xl overflow-hidden border-2 border-[#1F1D1D] bg-white shadow-sm flex-shrink-0 group"
+              className="relative w-20 h-24 sm:w-24 sm:h-28 rounded-xl overflow-hidden border border-white/20 bg-black flex-shrink-0 group"
             >
               <img
                 src={photo.originalDataUrl}
@@ -591,29 +773,16 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
                 onClick={() => deletePhoto(photo.id)}
                 disabled={isAutoSequence}
                 title="Delete photo"
-                className="absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-sm opacity-90 hover:opacity-100 disabled:opacity-30 transition-opacity cursor-pointer"
+                className="absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-500 text-white flex items-center justify-center shadow-sm opacity-90 hover:opacity-100 disabled:opacity-30 transition-opacity cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" />
               </button>
             </div>
           ))}
 
-          {/* Add more photo slot */}
-          {photos.length < 6 && (
-            <button
-              onClick={snapSinglePhoto}
-              disabled={isCountingDown || isAutoSequence || !cameraState.isActive}
-              className="w-20 h-24 sm:w-24 sm:h-28 rounded-xl border-2 border-dashed border-gray-400 hover:border-black bg-white/60 hover:bg-white flex flex-col items-center justify-center text-gray-500 hover:text-black transition-all flex-shrink-0 cursor-pointer disabled:opacity-40"
-              title="Snap another photo"
-            >
-              <Camera className="w-5 h-5 mb-1" />
-              <span className="text-[10px] font-bold">+ Add #{photos.length + 1}</span>
-            </button>
-          )}
-
           {photos.length === 0 && (
-            <div className="w-full py-4 text-center text-xs text-gray-500 font-medium">
-              No photos taken yet. Click <strong>"Auto 4-Shot"</strong> for a hands-free strip, or <strong>"Snap Photo"</strong> for manual control!
+            <div className="w-full py-4 text-center text-xs text-zinc-500 font-medium">
+              No shots yet. Click <strong>Auto 4-Shot</strong> or <strong>Snap Photo</strong> to capture into 3D space.
             </div>
           )}
         </div>

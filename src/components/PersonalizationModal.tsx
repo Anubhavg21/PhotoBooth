@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Sparkles, Heart, Check, Copy, Palette, Link as LinkIcon, RefreshCw } from 'lucide-react';
 import { BrandingConfig } from '../types';
 import { DEFAULT_BRANDING, saveBranding } from '../utils/brandingConfig';
@@ -18,6 +18,10 @@ export const PersonalizationModal: React.FC<PersonalizationModalProps> = ({
 }) => {
   const [form, setForm] = useState<BrandingConfig>({ ...branding });
   const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) setForm({ ...branding });
+  }, [isOpen, branding]);
 
   if (!isOpen) return null;
 
@@ -41,7 +45,11 @@ export const PersonalizationModal: React.FC<PersonalizationModalProps> = ({
 
   // Generate shareable link with query parameters
   const shareableUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}${window.location.pathname}?to=${encodeURIComponent(form.recipientName)}&title=${encodeURIComponent(form.productName)}`
+    ? `${window.location.origin}${window.location.pathname}${
+        form.showRecipientName && form.recipientName.trim()
+          ? `?to=${encodeURIComponent(form.recipientName.trim())}`
+          : ''
+      }`
     : '';
 
   const copyShareableLink = async () => {
@@ -65,10 +73,10 @@ export const PersonalizationModal: React.FC<PersonalizationModalProps> = ({
             </div>
             <div>
               <h3 className="text-xl font-black text-[#1F1D1D] font-display">
-                Personalize & Gift Settings
+                Your booth
               </h3>
               <p className="text-xs text-[#52525B] font-medium">
-                Make it a gift for someone special or customize branding
+                A name on the strip, a color, and an optional gift
               </p>
             </div>
           </div>
@@ -85,30 +93,31 @@ export const PersonalizationModal: React.FC<PersonalizationModalProps> = ({
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           {/* Recipient Name Toggle & Input */}
           <div className="bg-white p-4 rounded-2xl border-2 border-[#1F1D1D]/15 shadow-sm space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-black text-[#1F1D1D] font-display uppercase tracking-wider">
-                Recipient / Friend's Name
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={form.showRecipientName}
-                  onChange={(e) => setForm({ ...form, showRecipientName: e.target.checked })}
-                  className="w-4 h-4 accent-[#1F1D1D] rounded"
-                />
-                <span>Show in Greeting</span>
-              </label>
-            </div>
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <span className="text-xs font-black text-[#1F1D1D] font-display uppercase tracking-wider">
+                This one's for someone
+              </span>
+              <input
+                type="checkbox"
+                checked={form.showRecipientName}
+                onChange={(e) => setForm({ ...form, showRecipientName: e.target.checked })}
+                className="w-4 h-4 accent-[#1F1D1D] rounded"
+              />
+            </label>
 
-            <input
-              type="text"
-              value={form.recipientName}
-              onChange={(e) => setForm({ ...form, recipientName: e.target.value })}
-              placeholder="e.g. Palak, Alex, Maya..."
-              className="w-full px-3 py-2 text-sm font-bold rounded-xl border-2 border-black/20 focus:outline-none focus:border-[#1F1D1D]"
-            />
+            {form.showRecipientName && (
+              <input
+                type="text"
+                value={form.recipientName}
+                onChange={(e) => setForm({ ...form, recipientName: e.target.value })}
+                placeholder="Their name"
+                className="w-full px-3 py-2 text-sm font-bold rounded-xl border-2 border-black/20 focus:outline-none focus:border-[#1F1D1D]"
+              />
+            )}
             <p className="text-[11px] text-gray-500">
-              When enabled, a special badge "A little gift for {form.recipientName || 'you'}" appears on the welcome screen and photo frames.
+              {form.showRecipientName
+                ? `The booth will greet ${form.recipientName.trim() || 'them'} and print their name on the strip.`
+                : 'Leave this off and the booth stays yours. Turn it on when a strip is a gift.'}
             </p>
           </div>
 
@@ -116,7 +125,7 @@ export const PersonalizationModal: React.FC<PersonalizationModalProps> = ({
           <div className="bg-white p-4 rounded-2xl border-2 border-[#1F1D1D]/15 shadow-sm space-y-3">
             <div>
               <label className="text-xs font-black text-[#1F1D1D] font-display uppercase tracking-wider block mb-1">
-                Product Name
+                Name on the strip
               </label>
               <input
                 type="text"
@@ -129,7 +138,7 @@ export const PersonalizationModal: React.FC<PersonalizationModalProps> = ({
 
             <div>
               <label className="text-xs font-black text-[#1F1D1D] font-display uppercase tracking-wider block mb-1">
-                Tagline
+                Little line
               </label>
               <input
                 type="text"
@@ -191,7 +200,7 @@ export const PersonalizationModal: React.FC<PersonalizationModalProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#1F1D1D] font-display">
                 <LinkIcon className="w-4 h-4 text-purple-600" />
-                <span>Shareable Link with Custom Name</span>
+                <span>Gift link</span>
               </div>
               <button
                 onClick={copyShareableLink}
@@ -202,7 +211,7 @@ export const PersonalizationModal: React.FC<PersonalizationModalProps> = ({
               </button>
             </div>
             <p className="text-[11px] text-gray-700 leading-relaxed font-medium">
-              Locally saved settings remain in this browser. To send a link pre-customized for another friend, share the link with <code className="bg-white/80 px-1 py-0.5 rounded text-[10px]">?to=Name</code>.
+              This booth stays on this device. If this strip is a gift, copy a link that opens with their name.
             </p>
           </div>
         </div>

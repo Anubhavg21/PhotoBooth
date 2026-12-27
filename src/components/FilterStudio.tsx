@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Sparkles, Sliders, Check, Layers, Eye, ArrowRight, ArrowLeft } from 'lucide-react';
 import { CapturedPhoto, FilterCategory } from '../types';
 import { FILTERS, getFilter } from '../utils/filters';
+import { FilteredPhotoPreview } from './FilteredPhotoPreview';
 
 interface FilterStudioProps {
   photos: CapturedPhoto[];
@@ -22,7 +23,7 @@ export const FilterStudio: React.FC<FilterStudioProps> = ({
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number>(0);
 
   // Active filter category tab
-  const [category, setCategory] = useState<FilterCategory | 'all'>('retro');
+  const [category, setCategory] = useState<FilterCategory | 'all'>('soft');
 
   // Holding "Compare with Original"
   const [isComparingOriginal, setIsComparingOriginal] = useState(false);
@@ -99,13 +100,13 @@ export const FilterStudio: React.FC<FilterStudioProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-[#1F1D1D]">
           {onBackToAuto && (
             <button
               onClick={onBackToAuto}
               className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border border-black/20 hover:bg-black/5 transition-colors"
             >
-              <span>Auto Designs</span>
+              <span>Your strip</span>
             </button>
           )}
 
@@ -134,15 +135,11 @@ export const FilterStudio: React.FC<FilterStudioProps> = ({
           {/* Large Preview Frame */}
           <div className="relative bg-white p-3 rounded-2xl border-2 border-[#1F1D1D] shadow-scrapbook">
             <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-neutral-900 border border-black/10">
-              <img
-                src={activePhoto.originalDataUrl}
+              <FilteredPhotoPreview
+                photo={activePhoto}
+                compareOriginal={isComparingOriginal}
                 alt="Active photo preview"
-                className="w-full h-full object-cover transition-all duration-200"
-                style={{
-                  filter: isComparingOriginal
-                    ? 'none'
-                    : currentFilter.cssFilter(activePhoto.filterIntensity ?? 80),
-                }}
+                className="w-full h-full object-cover"
               />
 
               {/* Active Filter Badge */}
@@ -246,28 +243,39 @@ export const FilterStudio: React.FC<FilterStudioProps> = ({
 
         {/* Right: Filter Category Tabs & Presets Gallery (7 cols) */}
         <div className="lg:col-span-7 flex flex-col gap-4">
-          {/* Tabs: Retro vs Modern */}
-          <div className="flex items-center gap-2 bg-[#F5EFEB] p-1.5 rounded-2xl border-2 border-black/10">
+          {/* Tabs: Soft & Cute vs Retro vs Modern */}
+          <div className="flex flex-wrap items-center gap-1.5 bg-[#F5EFEB] p-1.5 rounded-2xl border-2 border-black/10">
+            <button
+              onClick={() => setCategory('soft')}
+              className={`flex-1 py-2 px-2 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${
+                category === 'soft'
+                  ? 'bg-[#FBCFE8] text-[#1F1D1D] border border-[#1F1D1D] shadow-button'
+                  : 'text-gray-600 hover:text-black'
+              }`}
+            >
+              🎀 Soft & Cute
+            </button>
+
             <button
               onClick={() => setCategory('retro')}
-              className={`flex-1 py-2 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${
+              className={`flex-1 py-2 px-2 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${
                 category === 'retro'
                   ? 'bg-[#1F1D1D] text-[#FEF08A] shadow-button'
                   : 'text-gray-600 hover:text-black'
               }`}
             >
-              🎞️ OG & Retro (12)
+              🎞️ Film & Y2K
             </button>
 
             <button
               onClick={() => setCategory('modern')}
-              className={`flex-1 py-2 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${
+              className={`flex-1 py-2 px-2 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${
                 category === 'modern'
                   ? 'bg-[#1F1D1D] text-[#FEF08A] shadow-button'
                   : 'text-gray-600 hover:text-black'
               }`}
             >
-              ✨ Modern & Aesthetic (12)
+              ✨ Mood & Glow
             </button>
 
             <button

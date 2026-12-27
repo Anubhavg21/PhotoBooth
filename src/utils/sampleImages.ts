@@ -1,4 +1,4 @@
-// Generate rich, self-contained SVG portrait data URLs for Palak's Photo Club demo & fallback
+// Generate sleek, photography-inspired 35mm light-leak & prism sample frames (100% client-side)
 export function createSamplePhoto(seed: number, title: string, subtitle: string): string {
   const canvas = document.createElement('canvas');
   canvas.width = 600;
@@ -6,167 +6,118 @@ export function createSamplePhoto(seed: number, title: string, subtitle: string)
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
 
-  const palettes = [
-    { bg: ['#FDE68A', '#F472B6'], skin: '#FCD34D', hair: '#1F2937', shirt: '#3B82F6', glasses: '#EF4444' },
-    { bg: ['#A7F3D0', '#60A5FA'], skin: '#FBBF24', hair: '#7C2D12', shirt: '#10B981', glasses: '#8B5CF6' },
-    { bg: ['#FBCFE8', '#C084FC'], skin: '#FDE047', hair: '#111827', shirt: '#EC4899', glasses: '#F59E0B' },
-    { bg: ['#FED7AA', '#FB7185'], skin: '#F59E0B', hair: '#374151', shirt: '#6366F1', glasses: '#10B981' },
-    { bg: ['#DDD6FE', '#93C5FD'], skin: '#FCD34D', hair: '#4B5563', shirt: '#14B8A6', glasses: '#EC4899' },
-    { bg: ['#FEF08A', '#86EFAC'], skin: '#FBBF24', hair: '#18181B', shirt: '#F97316', glasses: '#3B82F6' },
+  const themes = [
+    { base: '#09090B', glow1: 'rgba(34, 211, 238, 0.55)', glow2: 'rgba(168, 85, 247, 0.45)', accent: '#22D3EE', lens: '16MM FISHEYE · f/1.4' },
+    { base: '#0F0A14', glow1: 'rgba(244, 114, 182, 0.55)', glow2: 'rgba(251, 146, 60, 0.42)', accent: '#F472B6', lens: '35MM HOLO · f/1.8' },
+    { base: '#071118', glow1: 'rgba(56, 189, 248, 0.52)', glow2: 'rgba(52, 211, 153, 0.38)', accent: '#38BDF8', lens: 'PRISM OPTIC · f/2.0' },
+    { base: '#120D0A', glow1: 'rgba(251, 191, 36, 0.5)', glow2: 'rgba(244, 63, 94, 0.4)', accent: '#FBBF24', lens: 'GOLDEN 8MM · f/1.4' },
+    { base: '#0B0B12', glow1: 'rgba(192, 132, 252, 0.55)', glow2: 'rgba(34, 211, 238, 0.4)', accent: '#C084FC', lens: 'CYBER CRT · f/2.2' },
+    { base: '#0A0A0C', glow1: 'rgba(228, 228, 231, 0.35)', glow2: 'rgba(113, 113, 122, 0.3)', accent: '#E4E4E7', lens: 'NOIR SILVER · f/1.8' },
   ];
 
-  const p = palettes[seed % palettes.length];
+  const t = themes[seed % themes.length];
 
-  // Background Gradient
-  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  grad.addColorStop(0, p.bg[0]);
-  grad.addColorStop(1, p.bg[1]);
-  ctx.fillStyle = grad;
+  // Deep obsidian base
+  ctx.fillStyle = t.base;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Decorative soft background circles (bokeh)
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-  ctx.beginPath();
-  ctx.arc(120, 150, 90, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(480, 260, 130, 0, Math.PI * 2);
-  ctx.fill();
+  // Atmospheric dual light-leak gradients
+  const g1 = ctx.createRadialGradient(
+    140 + (seed * 60) % 240,
+    180 + (seed * 40) % 160,
+    10,
+    240,
+    260,
+    420
+  );
+  g1.addColorStop(0, t.glow1);
+  g1.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Draw Cute Character / Silhouette
-  // Body / Shirt
-  ctx.fillStyle = p.shirt;
-  ctx.beginPath();
-  ctx.ellipse(300, 680, 240, 180, 0, 0, Math.PI * 2);
-  ctx.fill();
+  const g2 = ctx.createRadialGradient(
+    460 - (seed * 50) % 180,
+    560 - (seed * 35) % 150,
+    10,
+    400,
+    520,
+    380
+  );
+  g2.addColorStop(0, t.glow2);
+  g2.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g2;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Neck
-  ctx.fillStyle = p.skin;
-  ctx.fillRect(265, 420, 70, 90);
-
-  // Head
-  ctx.fillStyle = p.skin;
+  // Minimal optical prism ring / lens geometry
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.ellipse(300, 320, 130, 150, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Hair
-  ctx.fillStyle = p.hair;
-  ctx.beginPath();
-  ctx.arc(300, 280, 145, Math.PI * 0.85, Math.PI * 2.15, false);
-  ctx.fill();
-  // Curly / wavy bangs
-  ctx.beginPath();
-  ctx.arc(240, 220, 45, 0, Math.PI * 2);
-  ctx.arc(300, 205, 55, 0, Math.PI * 2);
-  ctx.arc(360, 220, 45, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Cute Quirky Sunglasses / Glasses
-  ctx.strokeStyle = p.glasses;
-  ctx.lineWidth = 14;
-  ctx.fillStyle = 'rgba(25, 20, 30, 0.85)';
-  // Left lens
-  ctx.beginPath();
-  ctx.roundRect(205, 305, 75, 55, 12);
-  ctx.fill();
-  ctx.stroke();
-  // Right lens
-  ctx.beginPath();
-  ctx.roundRect(320, 305, 75, 55, 12);
-  ctx.fill();
-  ctx.stroke();
-  // Bridge
-  ctx.beginPath();
-  ctx.moveTo(280, 332);
-  ctx.lineTo(320, 332);
+  ctx.arc(300, 340, 145, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Cheerful Blush
-  ctx.fillStyle = 'rgba(244, 63, 94, 0.4)';
+  ctx.strokeStyle = t.accent;
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.ellipse(215, 385, 25, 15, 0, 0, Math.PI * 2);
-  ctx.ellipse(385, 385, 25, 15, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.arc(300, 340, 178, -0.4 + seed * 0.5, 2.2 + seed * 0.5);
+  ctx.stroke();
 
-  // Playful Smile
-  ctx.strokeStyle = '#1F1D1D';
-  ctx.lineWidth = 6;
-  ctx.lineCap = 'round';
+  // Inner subtle glass specular highlight
+  const innerGrad = ctx.createLinearGradient(180, 220, 420, 460);
+  innerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+  innerGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.03)');
+  innerGrad.addColorStop(1, 'rgba(255, 255, 255, 0.12)');
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = innerGrad;
   ctx.beginPath();
-  if (seed % 2 === 0) {
-    // Open joyful grin
-    ctx.arc(300, 395, 35, 0.15 * Math.PI, 0.85 * Math.PI, false);
-    ctx.stroke();
-  } else {
-    // Winking tongue or smirking curve
-    ctx.arc(300, 400, 28, 0.1 * Math.PI, 0.9 * Math.PI, false);
-    ctx.stroke();
-    ctx.fillStyle = '#FB7185';
-    ctx.beginPath();
-    ctx.ellipse(305, 425, 12, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.arc(300, 340, 110, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Subtle deterministic film grain
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+  for (let i = 0; i < 450; i++) {
+    const px = ((i * 7919 + seed * 97) % 1000) / 1000 * canvas.width;
+    const py = ((i * 6271 + seed * 53) % 1000) / 1000 * canvas.height;
+    ctx.fillRect(px, py, 2, 2);
   }
 
-  // Floating playful sparkles or star
-  ctx.fillStyle = '#FEF08A';
-  ctx.strokeStyle = '#1F1D1D';
-  ctx.lineWidth = 3;
-  drawStar(ctx, 480, 140, 5, 25, 12);
-  drawStar(ctx, 110, 280, 4, 18, 8);
+  // Top optical metadata
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.font = '600 14px "Space Grotesk", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`0${(seed % 6) + 1} // SAMPLE ROLL`, 40, 52);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = t.accent;
+  ctx.fillText(t.lens, canvas.width - 40, 52);
 
-  // Handwritten label badge at bottom
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-  ctx.strokeStyle = '#1F1D1D';
-  ctx.lineWidth = 3;
+  // Clean bottom editorial glass bar
+  ctx.fillStyle = 'rgba(9, 9, 11, 0.65)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(50, 640, 500, 75, 16);
+  ctx.roundRect(36, 616, canvas.width - 72, 92, 18);
   ctx.fill();
   ctx.stroke();
 
-  // Text
-  ctx.fillStyle = '#1F1D1D';
-  ctx.font = 'bold 24px "Plus Jakarta Sans", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(title, 300, 672);
+  ctx.fillStyle = '#FAFAFA';
+  ctx.font = '700 24px "Space Grotesk", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(title, 60, 656);
 
-  ctx.font = '16px "Space Grotesk", sans-serif';
-  ctx.fillStyle = '#4B5563';
-  ctx.fillText(subtitle, 300, 700);
+  ctx.fillStyle = 'rgba(212, 212, 216, 0.85)';
+  ctx.font = '500 16px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(subtitle, 60, 686);
 
   return canvas.toDataURL('image/jpeg', 0.92);
 }
 
-function drawStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, spikes: number, outerRadius: number, innerRadius: number) {
-  let rot = (Math.PI / 2) * 3;
-  let x = cx;
-  let y = cy;
-  const step = Math.PI / spikes;
-
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - outerRadius);
-  for (let i = 0; i < spikes; i++) {
-    x = cx + Math.cos(rot) * outerRadius;
-    y = cy + Math.sin(rot) * outerRadius;
-    ctx.lineTo(x, y);
-    rot += step;
-
-    x = cx + Math.cos(rot) * innerRadius;
-    y = cy + Math.sin(rot) * innerRadius;
-    ctx.lineTo(x, y);
-    rot += step;
-  }
-  ctx.lineTo(cx, cy - outerRadius);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-}
-
 export const SAMPLE_SHOTS = [
-  { title: "Shot 1 — Warmup Laugh", subtitle: "Strike a pose, Palak!" },
-  { title: "Shot 2 — Main Character", subtitle: "Bestie energy is off the charts" },
-  { title: "Shot 3 — Certified Chaos", subtitle: "No perfect poses allowed" },
-  { title: "Shot 4 — Core Memory", subtitle: "Good pics & timeless vibes" },
-  { title: "Shot 5 — Unserious Vibe", subtitle: "A little chaos, a lot of love" },
-  { title: "Shot 6 — Retro Mood", subtitle: "Saved for the photobook" },
+  { title: 'Spatial Orbit', subtitle: 'Real-time WebGL optics' },
+  { title: 'Hologram Prism', subtitle: 'Iridescent refraction' },
+  { title: 'Curved CRT', subtitle: 'Retro scanline depth' },
+  { title: 'Golden 8mm', subtitle: 'Warm analog light leak' },
+  { title: 'Cyber Chromatic', subtitle: 'RGB split & glow' },
+  { title: 'Noir Silver', subtitle: 'High-contrast 35mm' },
 ];

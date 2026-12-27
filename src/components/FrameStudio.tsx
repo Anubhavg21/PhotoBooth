@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Layout, Palette, Type, Calendar, ArrowRight, ArrowLeft, Sliders, Check } from 'lucide-react';
-import { CapturedPhoto, FrameConfig, LayoutId } from '../types';
+import { CapturedPhoto, FrameConfig, LayoutId, PaperTexture } from '../types';
 import { renderCompositionToCanvas } from '../utils/canvasExport';
 
 interface FrameStudioProps {
@@ -91,7 +91,7 @@ export const FrameStudio: React.FC<FrameStudioProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-[#1F1D1D]">
           <button
             onClick={onBackToFilters}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border border-black/20 hover:bg-black/5 transition-colors"
@@ -194,6 +194,37 @@ export const FrameStudio: React.FC<FrameStudioProps> = ({
                   </button>
                 );
               })}
+            </div>
+
+            {/* Paper Texture */}
+            <div className="pt-2 border-t border-black/10 space-y-2">
+              <span className="text-xs font-extrabold text-[#1F1D1D] font-display block">
+                Paper & Border Texture
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  { id: 'plain', label: 'Plain' },
+                  { id: 'cream-grain', label: 'Warm Grain' },
+                  { id: 'lace', label: 'Coquette Lace' },
+                  { id: 'gingham', label: 'Gingham' },
+                  { id: 'polka', label: 'Y2K Polka' },
+                ] as { id: PaperTexture; label: string }[]).map((tex) => {
+                  const activeTex = (frameConfig.paperTexture || 'plain') === tex.id;
+                  return (
+                    <button
+                      key={tex.id}
+                      onClick={() => onUpdateFrameConfig({ ...frameConfig, paperTexture: tex.id })}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border-2 transition-all ${
+                        activeTex
+                          ? 'bg-[#FBCFE8] border-[#1F1D1D] text-[#1F1D1D] shadow-button'
+                          : 'bg-white border-black/15 text-gray-600 hover:border-black/40'
+                      }`}
+                    >
+                      {tex.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

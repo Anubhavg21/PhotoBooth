@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Analytics } from '@vercel/analytics/react';
-import { Step, CapturedPhoto, FrameConfig, PlacedSticker, PlacedCaption, ShotCount, BrandingConfig, GeneratedDesign } from './types';
+import { Step, CapturedPhoto, FrameConfig, PlacedSticker, PlacedCaption, ShotCount, BrandingConfig, GeneratedDesign, DoodleStroke } from './types';
 import { Navbar } from './components/Navbar';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { CameraCapture } from './components/CameraCapture';
@@ -10,6 +10,8 @@ import { FilterStudio } from './components/FilterStudio';
 import { FrameStudio } from './components/FrameStudio';
 import { StickerStudio } from './components/StickerStudio';
 import { ExportModal } from './components/ExportModal';
+import { KeepsScreen } from './components/KeepsScreen';
+import { SpatialStudio } from './components/SpatialStudio';
 import { FilterExploreModal } from './components/FilterExploreModal';
 import { PersonalizationModal } from './components/PersonalizationModal';
 import { createSamplePhoto, SAMPLE_SHOTS } from './utils/sampleImages';
@@ -44,6 +46,7 @@ export const App: React.FC = () => {
   const [frameConfig, setFrameConfig] = useState<FrameConfig>(() => getInitialFrameConfig(branding));
   const [stickers, setStickers] = useState<PlacedSticker[]>([]);
   const [captions, setCaptions] = useState<PlacedCaption[]>([]);
+  const [doodles, setDoodles] = useState<DoodleStroke[]>([]);
 
   // Explore filters modal
   const [isExploreOpen, setIsExploreOpen] = useState(false);
@@ -76,6 +79,7 @@ export const App: React.FC = () => {
     setPhotos([]);
     setStickers([]);
     setCaptions([]);
+    setDoodles([]);
     setFrameConfig(getInitialFrameConfig(branding));
     setCurrentStep('welcome');
     setShowResetConfirm(false);
@@ -97,7 +101,7 @@ export const App: React.FC = () => {
     }
 
     setPhotos(samples);
-    handleNavigate('auto-results');
+    handleNavigate('spatial-studio');
   };
 
   // When user clicks "Customize" from Auto Results
@@ -110,7 +114,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FDFBF7] text-[#1F1D1D]">
+    <div className="min-h-screen flex flex-col bg-[#09090B] text-[#FAFAFA]">
       {/* Top Navigation */}
       <Navbar
         currentStep={currentStep}
@@ -137,10 +141,10 @@ export const App: React.FC = () => {
         {currentStep === 'camera' && (
           <CameraCapture
             branding={branding}
+            preferredFilter={preferredFilter}
             onSessionComplete={(capturedPhotos) => {
               setPhotos(capturedPhotos);
-              // Automatically process photos and show ready-made designs!
-              handleNavigate('auto-results');
+              handleNavigate('spatial-studio');
             }}
             onProceedToEdit={(capturedPhotos) => {
               setPhotos(capturedPhotos);
@@ -158,13 +162,28 @@ export const App: React.FC = () => {
           />
         )}
 
+        {currentStep === 'spatial-studio' && (
+          <SpatialStudio
+            photos={photos}
+            branding={branding}
+            onRetake={() => handleNavigate('camera')}
+            onOpenClassicStrip={() => handleNavigate('auto-results')}
+            onOpenKeeps={() => handleNavigate('keeps')}
+          />
+        )}
+
         {currentStep === 'auto-results' && (
           <AutoResultsScreen
             photos={photos}
             branding={branding}
             onCustomizeDesign={handleCustomizeDesign}
             onRetake={() => handleNavigate('camera')}
+            onOpenKeeps={() => handleNavigate('keeps')}
           />
+        )}
+
+        {currentStep === 'keeps' && (
+          <KeepsScreen onStartBooth={() => handleNavigate('camera')} />
         )}
 
         {currentStep === 'review' && (
@@ -205,6 +224,8 @@ export const App: React.FC = () => {
             onUpdateStickers={setStickers}
             captions={captions}
             onUpdateCaptions={setCaptions}
+            doodles={doodles}
+            onUpdateDoodles={setDoodles}
             onProceedToExport={() => handleNavigate('export')}
             onBackToFrames={() => handleNavigate('frame')}
           />
@@ -216,6 +237,7 @@ export const App: React.FC = () => {
             frameConfig={frameConfig}
             stickers={stickers}
             captions={captions}
+            doodles={doodles}
             branding={branding}
             onBackToDecorate={() => handleNavigate('stickers')}
             onBackToAuto={() => handleNavigate('auto-results')}

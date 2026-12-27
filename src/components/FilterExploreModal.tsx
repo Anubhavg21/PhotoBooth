@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { X, Sparkles, Wand2, Camera, ArrowRight } from 'lucide-react';
 import { FILTERS } from '../utils/filters';
-import { FilterDefinition } from '../types';
+import { CapturedPhoto, FilterDefinition } from '../types';
 import { createSamplePhoto } from '../utils/sampleImages';
+import { FilteredPhotoPreview } from './FilteredPhotoPreview';
 
 interface FilterExploreModalProps {
   isOpen: boolean;
@@ -20,6 +21,13 @@ export const FilterExploreModal: React.FC<FilterExploreModalProps> = ({
 
   // Generate self-contained demo portrait for filter showroom
   const samplePhoto = createSamplePhoto(0, "Filter Showcase", "Sample preview photo");
+  const previewPhoto: CapturedPhoto = {
+    id: 'explore-preview',
+    originalDataUrl: samplePhoto,
+    filterId: selectedFilter.id,
+    filterIntensity: 85,
+    timestamp: 0,
+  };
 
   if (!isOpen) return null;
 
@@ -39,7 +47,7 @@ export const FilterExploreModal: React.FC<FilterExploreModalProps> = ({
                 Filter Library & Showroom
               </h3>
               <p className="text-xs text-[#52525B] font-medium">
-                Sample preview showing how all 24 filters stylize photos before opening the camera
+                The big preview is the same look your strip will develop
               </p>
             </div>
           </div>
@@ -58,11 +66,10 @@ export const FilterExploreModal: React.FC<FilterExploreModalProps> = ({
           <div className="md:col-span-5 flex flex-col gap-3">
             <div className="bg-white p-3 rounded-2xl border-2 border-[#1F1D1D] shadow-polaroid">
               <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-neutral-900 border border-black/10">
-                <img
-                  src={samplePhoto}
+                <FilteredPhotoPreview
+                  photo={previewPhoto}
                   alt={selectedFilter.name}
-                  className="w-full h-full object-cover transition-all duration-300"
-                  style={{ filter: selectedFilter.cssFilter(85) }}
+                  className="w-full h-full object-cover"
                 />
 
                 <div className="absolute top-2.5 left-2.5 bg-black/80 backdrop-blur-sm text-[#FEF08A] px-2.5 py-1 rounded-md text-xs font-bold font-display">

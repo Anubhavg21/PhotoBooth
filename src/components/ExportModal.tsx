@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Download, Share2, Sparkles, RotateCcw, ArrowLeft, Heart } from 'lucide-react';
+import { Download, Share2, Sparkles, RotateCcw, ArrowLeft, Heart, BookmarkPlus } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { CapturedPhoto, FrameConfig, PlacedSticker, PlacedCaption, BrandingConfig } from '../types';
-import { renderCompositionToCanvas } from '../utils/canvasExport';
+import { CapturedPhoto, FrameConfig, PlacedSticker, PlacedCaption, BrandingConfig, DoodleStroke } from '../types';
+import { renderCompositionToCanvas, renderStoryCardCanvas } from '../utils/canvasExport';
+import { saveKeep } from '../utils/keeps';
+import { softMemoryTitle } from '../utils/memoryTitle';
 import { isIOS, saveOrDownloadImage, triggerBlobDownload } from '../utils/downloadHelper';
 import { SaveToPhotosModal } from './SaveToPhotosModal';
 
@@ -11,6 +13,7 @@ interface ExportModalProps {
   frameConfig: FrameConfig;
   stickers: PlacedSticker[];
   captions: PlacedCaption[];
+  doodles?: DoodleStroke[];
   onBackToDecorate: () => void;
   onBackToAuto?: () => void;
   onStartNewSession: () => void;
@@ -22,6 +25,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   frameConfig,
   stickers,
   captions,
+  doodles = [],
   onBackToDecorate,
   onBackToAuto,
   onStartNewSession,
@@ -31,6 +35,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [exportedDataUrl, setExportedDataUrl] = useState<string | null>(null);
   const [exportedBlob, setExportedBlob] = useState<Blob | null>(null);
   const [exportFormat, setExportFormat] = useState<'png' | 'jpeg'>('png');
+  const [exportRatio, setExportRatio] = useState<'strip' | 'story'>('strip');
+  const [savedToKeeps, setSavedToKeeps] = useState(false);
   const [exportQuality] = useState<number>(0.95);
   const [copySuccess, setCopySuccess] = useState(false);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
@@ -47,7 +53,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     const exportImage = async () => {
       setIsExporting(true);
       try {
-        const fullCanvas = await renderCompositionToCanvas(photos, frameConfig, stickers, captions);
+        const fullCanvas =
+          exportRatio === 'story'
+            ? await renderStoryCardCanvas(photos, frameConfig, stickers, captions, doodles)
+            : await renderCompositionToCanvas(photos, frameConfig, stickers, captions, doodles);
         if (isCancelled) return;
 
         const mimeType = exportFormat === 'png' ? 'image/png' : 'image/jpeg';
@@ -85,7 +94,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [photos, frameConfig, stickers, captions, exportFormat, exportQuality]);
+  }, [photos, frameConfig, stickers, captions, exportFormat, exportQuality, exportRatio]);
+
+  const handleSaveToKeeps = async () => {
+    try {
+      const stripCanvas = await renderCompositionToCanvas(photos, frameConfig, stickers, captions);
+      const dataUrl = stripCanvas.toDataURL('image/jpeg', 0.92);
+      await saveKeep({
+        memoryTitle: frameConfig.subtitle?.trim() || softMemoryTitle(),
+        lookName: frameConfig.title || 'Custom Strip',
+        imageDataUrl: dataUrl,
+        mood: '🎀',
+      });
+      setSavedToKeeps(true);
+      setShareNotice('Tucked into your Keeps drawer 💌');
+      setTimeout(() => setShareNotice(null), 3500);
+    } catch (err) {
+      console.error('Save to Keeps error', err);
+    }
+  };
 
   // Cross-platform download / save to Photos action
   const handleDownload = async () => {
@@ -153,7 +180,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border-2 border-[#1F1D1D]/15 shadow-sm">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 text-[#1F1D1D]">
             <h2 className="text-2xl font-extrabold text-[#1F1D1D] font-display">
               Your Photo Strip is Ready!
             </h2>
@@ -164,13 +191,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 text-[#1F1D1D]">
           {onBackToAuto && (
             <button
               onClick={onBackToAuto}
               className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border border-black/20 hover:bg-black/5 transition-colors"
             >
-              <span>Auto Designs</span>
+              <span>Your strip</span>
             </button>
           )}
 
@@ -220,11 +247,35 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
         {/* Right: Download, Share & Format Settings (5 cols) */}
         <div className="md:col-span-5 flex flex-col gap-4">
-          {/* Format Selector */}
+          {/* Format & Ratio Selector */}
           <div className="bg-white p-4 rounded-2xl border-2 border-[#1F1D1D]/15 shadow-sm space-y-3">
             <span className="text-xs font-extrabold text-[#1F1D1D] font-display uppercase tracking-wider block">
-              Export Format
+              Size & Format
             </span>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setExportRatio('strip')}
+                className={`py-2 px-3 rounded-xl border-2 text-xs font-bold transition-all ${
+                  exportRatio === 'strip'
+                    ? 'border-[#1F1D1D] bg-[#FBCFE8] shadow-button'
+                    : 'border-black/10 hover:border-black/30'
+                }`}
+              >
+                Classic Strip
+              </button>
+
+              <button
+                onClick={() => setExportRatio('story')}
+                className={`py-2 px-3 rounded-xl border-2 text-xs font-bold transition-all ${
+                  exportRatio === 'story'
+                    ? 'border-[#1F1D1D] bg-[#FBCFE8] shadow-button'
+                    : 'border-black/10 hover:border-black/30'
+                }`}
+              >
+                IG Story (9:16)
+              </button>
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -253,6 +304,28 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
           {/* Primary Action Buttons */}
           <div className="bg-white p-5 rounded-2xl border-2 border-[#1F1D1D]/15 shadow-sm space-y-3">
+            <button
+              onClick={handleSaveToKeeps}
+              disabled={isExporting}
+              className={`w-full flex items-center justify-center gap-2 font-extrabold text-sm py-3 rounded-2xl border-2 border-[#1F1D1D] shadow-button active:scale-95 transition-all cursor-pointer ${
+                savedToKeeps
+                  ? 'bg-[#DCFCE7] text-[#14532D]'
+                  : 'bg-[#FBCFE8] hover:bg-[#F9A8D4] text-[#1F1D1D]'
+              }`}
+            >
+              {savedToKeeps ? (
+                <>
+                  <Heart className="w-4 h-4 fill-rose-500 text-rose-500" />
+                  <span>Saved in Keeps 💌</span>
+                </>
+              ) : (
+                <>
+                  <BookmarkPlus className="w-4 h-4" />
+                  <span>Save to Keeps Drawer</span>
+                </>
+              )}
+            </button>
+
             <button
               onClick={handleDownload}
               disabled={isExporting}

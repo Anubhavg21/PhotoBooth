@@ -1,7 +1,27 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Sparkles, Type, Trash2, RotateCcw, ArrowRight, ArrowLeft, Plus, Move, Smile } from 'lucide-react';
-import { CapturedPhoto, FrameConfig, PlacedSticker, PlacedCaption } from '../types';
+import { Sparkles, Type, Trash2, RotateCcw, ArrowRight, ArrowLeft, Plus, Move, Smile, PenTool, Undo2 } from 'lucide-react';
+import { CapturedPhoto, FrameConfig, PlacedSticker, PlacedCaption, DoodleStroke } from '../types';
 import { renderCompositionToCanvas } from '../utils/canvasExport';
+import { CUSTOM_STICKERS, EMOJI_STICKERS, drawCustomStickerOnCanvas } from '../utils/stickers';
+
+const VectorStickerThumb: React.FC<{ svgType: string; size?: number }> = ({ svgType, size = 40 }) => {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const dpr = 2;
+    c.width = size * dpr;
+    c.height = size * dpr;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.save();
+    ctx.translate(c.width / 2, c.height / 2);
+    drawCustomStickerOnCanvas(ctx, svgType, size * dpr * 0.78);
+    ctx.restore();
+  }, [svgType, size]);
+  return <canvas ref={ref} style={{ width: size, height: size }} className="pointer-events-none block" />;
+};
 
 interface StickerStudioProps {
   photos: CapturedPhoto[];
@@ -10,6 +30,8 @@ interface StickerStudioProps {
   onUpdateStickers: (stickers: PlacedSticker[]) => void;
   captions: PlacedCaption[];
   onUpdateCaptions: (captions: PlacedCaption[]) => void;
+  doodles?: DoodleStroke[];
+  onUpdateDoodles?: (doodles: DoodleStroke[]) => void;
   onProceedToExport: () => void;
   onBackToFrames: () => void;
 }
@@ -21,6 +43,8 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   onUpdateStickers,
   captions,
   onUpdateCaptions,
+  doodles = [],
+  onUpdateDoodles,
   onProceedToExport,
   onBackToFrames,
 }) => {
@@ -34,16 +58,17 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   // Dragging state
   const [dragItem, setDragItem] = useState<{ type: 'sticker' | 'caption'; id: string } | null>(null);
 
+  // Freehand ink doodle state
+  const [isDrawMode, setIsDrawMode] = useState<boolean>(false);
+  const [penColor, setPenColor] = useState<string>('#22D3EE');
+  const [activeStroke, setActiveStroke] = useState<DoodleStroke | null>(null);
+
   // New caption input state
   const [captionText, setCaptionText] = useState('');
   const [captionFont, setCaptionFont] = useState<'Caveat' | 'Space Grotesk' | 'Fraunces' | 'VT323'>('Caveat');
   const [captionColor, setCaptionColor] = useState('#1F1D1D');
 
-  const STICKER_PALETTE = [
-    '⭐', '💖', '✨', '🌸', '🍒', '🦋', '🕶️', '✌️', 
-    '🎀', '🧸', '🧁', '💌', '🔥', '📸', '🍓', '🌼',
-    '🍄', '🌈', '🍦', '🎉', '💫', '🥑', '⚡', '🌷'
-  ];
+  const STICKER_PALETTE = EMOJI_STICKERS;
 
   const PRESET_BADGES = [
     'Certified chaos',
@@ -54,12 +79,19 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     'One for the memories ✨',
   ];
 
-  // Render composition preview with stickers & captions
+  // Render composition preview with stickers, captions & doodles
   useEffect(() => {
     let isCancelled = false;
     const render = async () => {
       try {
-        const fullCanvas = await renderCompositionToCanvas(photos, frameConfig, stickers, captions);
+        const strokesToRender = activeStroke ? [...doodles, activeStroke] : doodles;
+        const fullCanvas = await renderCompositionToCanvas(
+          photos,
+          frameConfig,
+          stickers,
+          captions,
+          strokesToRender
+        );
         if (isCancelled) return;
 
         const target = previewCanvasRef.current;
@@ -81,17 +113,18 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [photos, frameConfig, stickers, captions]);
+  }, [photos, frameConfig, stickers, captions, doodles, activeStroke]);
 
-  // Add new emoji sticker at center
-  const addSticker = (emoji: string) => {
+  // Add new emoji or custom vector sticker at center
+  const addSticker = (emoji?: string, svgType?: string) => {
     const newSticker: PlacedSticker = {
       id: `st_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       emoji,
+      svgType,
       x: 35 + Math.random() * 30,
       y: 35 + Math.random() * 30,
       scale: 1,
-      rotation: Math.round((Math.random() - 0.5) * 30),
+      rotation: Math.round((Math.random() - 0.5) * 24),
     };
     onUpdateStickers([...stickers, newSticker]);
     setSelectedStickerId(newSticker.id);
@@ -136,12 +169,14 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   const resetAllDecorations = () => {
     onUpdateStickers([]);
     onUpdateCaptions([]);
+    onUpdateDoodles?.([]);
     setSelectedStickerId(null);
     setSelectedCaptionId(null);
   };
 
   // Pointer drag handling on the overlay container
   const handlePointerDown = (type: 'sticker' | 'caption', id: string) => {
+    if (isDrawMode) return;
     setDragItem({ type, id });
     if (type === 'sticker') {
       setSelectedStickerId(id);
@@ -152,7 +187,29 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     }
   };
 
+  const handleCanvasPointerDown = (e: React.PointerEvent) => {
+    if (!isDrawMode || !containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const xPct = Math.min(99, Math.max(1, ((e.clientX - rect.left) / rect.width) * 100));
+    const yPct = Math.min(99, Math.max(1, ((e.clientY - rect.top) / rect.height) * 100));
+    setActiveStroke({
+      id: `ink_${Date.now()}`,
+      color: penColor,
+      width: 4,
+      points: [{ x: xPct, y: yPct }],
+    });
+  };
+
   const handlePointerMove = (e: React.PointerEvent) => {
+    if (isDrawMode && activeStroke && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const xPct = Math.min(99, Math.max(1, ((e.clientX - rect.left) / rect.width) * 100));
+      const yPct = Math.min(99, Math.max(1, ((e.clientY - rect.top) / rect.height) * 100));
+      setActiveStroke((prev) =>
+        prev ? { ...prev, points: [...prev.points, { x: xPct, y: yPct }] } : null
+      );
+      return;
+    }
     if (!dragItem || !containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     const xPct = Math.min(95, Math.max(5, ((e.clientX - rect.left) / rect.width) * 100));
@@ -170,6 +227,12 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   };
 
   const handlePointerUp = () => {
+    if (isDrawMode && activeStroke) {
+      if (activeStroke.points.length > 1) {
+        onUpdateDoodles?.([...doodles, activeStroke]);
+      }
+      setActiveStroke(null);
+    }
     setDragItem(null);
   };
 
@@ -193,7 +256,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-[#1F1D1D]">
           <button
             onClick={onBackToFrames}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border border-black/20 hover:bg-black/5 transition-colors"
@@ -218,7 +281,10 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
         <div className="lg:col-span-5 flex flex-col items-center">
           <div
             ref={containerRef}
-            className="relative w-full max-w-[340px] sm:max-w-[380px] bg-neutral-100 p-2.5 rounded-2xl border-2 border-[#1F1D1D] shadow-polaroid select-none overflow-hidden touch-none"
+            onPointerDown={handleCanvasPointerDown}
+            className={`relative w-full max-w-[340px] sm:max-w-[380px] bg-neutral-100 p-2.5 rounded-2xl border-2 border-[#1F1D1D] shadow-polaroid select-none overflow-hidden touch-none ${
+              isDrawMode ? 'cursor-crosshair' : ''
+            }`}
           >
             <canvas ref={previewCanvasRef} className="w-full h-auto rounded-md shadow-sm block" />
 
@@ -241,7 +307,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     isSelected ? 'ring-2 ring-purple-600 rounded-lg p-1 bg-white/40' : ''
                   }`}
                 >
-                  {st.emoji}
+                  {st.svgType ? <VectorStickerThumb svgType={st.svgType} size={46} /> : st.emoji}
                 </div>
               );
             })}
@@ -349,17 +415,94 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
             </div>
           )}
 
+          {/* Freehand Ink Doodle Pen */}
+          <div className="bg-white p-4 rounded-2xl border-2 border-[#1F1D1D]/15 shadow-sm space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-[#1F1D1D] font-display">
+                <PenTool className="w-4 h-4 text-cyan-600" />
+                <span>Hand-Drawn Ink Pen</span>
+              </div>
+              <button
+                onClick={() => setIsDrawMode((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border-2 transition-all cursor-pointer ${
+                  isDrawMode
+                    ? 'bg-[#1F1D1D] text-[#FEF08A] border-[#1F1D1D] shadow-button'
+                    : 'bg-[#F5EFEB] text-[#1F1D1D] border-black/15 hover:border-[#1F1D1D]'
+                }`}
+              >
+                {isDrawMode ? 'Drawing On ✏️' : 'Enable Draw Mode'}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {['#22D3EE', '#F472B6', '#FDE047', '#FFFFFF', '#1F1D1D'].map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => {
+                      setPenColor(c);
+                      setIsDrawMode(true);
+                    }}
+                    className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
+                      penColor === c && isDrawMode ? 'border-[#1F1D1D] scale-115' : 'border-black/25'
+                    }`}
+                    style={{ backgroundColor: c }}
+                    title={`Ink ${c}`}
+                  />
+                ))}
+              </div>
+              {doodles.length > 0 && (
+                <button
+                  onClick={() => onUpdateDoodles?.(doodles.slice(0, -1))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-bold text-[#1F1D1D] cursor-pointer"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>Undo Stroke</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 0. Custom Drawn Coquette & Scrapbook Stickers */}
+          <div className="bg-white p-4 rounded-2xl border-2 border-[#1F1D1D]/15 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-[#1F1D1D] font-display">
+                <Sparkles className="w-4 h-4 text-rose-500" />
+                <span>Scrapbook & Coquette Stickers</span>
+              </div>
+              <span className="text-[11px] font-bold text-rose-600 bg-[#FFF1F2] px-2 py-0.5 rounded-full">
+                Hand-drawn
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+              {CUSTOM_STICKERS.map((st) => (
+                <button
+                  key={st.id}
+                  onClick={() => addSticker(undefined, st.svgType)}
+                  title={st.label}
+                  className="flex flex-col items-center justify-center p-1.5 rounded-xl bg-[#FDFBF7] hover:bg-[#FBCFE8]/50 border border-black/15 hover:border-[#1F1D1D] hover:scale-105 active:scale-95 transition-all"
+                >
+                  {st.svgType && <VectorStickerThumb svgType={st.svgType} size={38} />}
+                  <span className="text-[10px] font-bold text-gray-600 truncate w-full text-center mt-0.5">
+                    {st.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* 1. Emoji / Stickers Gallery */}
           <div className="bg-white p-4 rounded-2xl border-2 border-[#1F1D1D]/15 shadow-sm space-y-3">
             <div className="flex items-center gap-2 text-sm font-extrabold text-[#1F1D1D] font-display">
               <Smile className="w-4 h-4 text-amber-500" />
-              <span>Tap to Add Stickers</span>
+              <span>Cute Emojis</span>
             </div>
 
             <div className="grid grid-cols-6 sm:grid-cols-8 gap-2">
-              {STICKER_PALETTE.map((emoji) => (
+              {STICKER_PALETTE.map((emoji, idx) => (
                 <button
-                  key={emoji}
+                  key={`${emoji}_${idx}`}
                   onClick={() => addSticker(emoji)}
                   className="w-10 h-10 rounded-xl bg-[#F5EFEB] hover:bg-[#FEF08A] border border-black/15 flex items-center justify-center text-xl hover:scale-110 active:scale-95 transition-all"
                 >

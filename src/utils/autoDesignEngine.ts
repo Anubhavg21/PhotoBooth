@@ -1,12 +1,16 @@
 import { CapturedPhoto, BrandingConfig, GeneratedDesign, FrameConfig, PlacedSticker, PlacedCaption, LayoutId } from '../types';
+import { filmDateStamp, softMemoryTitle } from './memoryTitle';
 
 export function generateAutoMemories(
   capturedPhotos: CapturedPhoto[],
-  branding: BrandingConfig
+  branding: BrandingConfig,
+  memoryTitle?: string
 ): GeneratedDesign[] {
   const count = capturedPhotos.length;
-  const now = new Date();
-  const dateStr = `'${String(now.getFullYear()).slice(-2)} ${String(now.getMonth() + 1).padStart(2, '0')} ${String(now.getDate()).padStart(2, '0')}`;
+  const dateStr = filmDateStamp();
+  const memoryLine = memoryTitle?.trim() || softMemoryTitle();
+  const withMemory = (frame: FrameConfig): FrameConfig =>
+    memoryLine ? { ...frame, subtitle: memoryLine } : frame;
 
   const displayName = branding.productName;
   const friendName = branding.showRecipientName && branding.recipientName.trim().length > 0
@@ -14,19 +18,84 @@ export function generateAutoMemories(
     : null;
 
   // -------------------------------------------------------------------------
-  // 1. OG Film Strip — Authentic disposable warmth, grain & vignette
+  // 1. Coquette Ribbon — Rosy blush, lace border, satin bow & heart stickers
+  // -------------------------------------------------------------------------
+  const coquetteLayout: LayoutId = count === 1 ? 'polaroid-stack' : count === 6 ? 'six-shot-strip' : 'classic-strip';
+  const coquetteFrame: FrameConfig = {
+    layoutId: coquetteLayout,
+    backgroundColor: '#FFF1F2',
+    borderColor: '#FB7185',
+    borderWidth: 2,
+    borderRadius: 14,
+    photoGap: count === 1 ? 0 : 16,
+    aspectRatio: 'strip',
+    paperTexture: 'lace',
+    title: friendName ? `${friendName}'s diary` : displayName.toLowerCase(),
+    subtitle: memoryLine,
+    showDateStamp: true,
+    dateStampText: dateStr,
+    dateStampColor: '#E11D48',
+    dateStampFont: 'hand',
+  };
+
+  const coquettePhotos: CapturedPhoto[] = capturedPhotos.map((p) => ({
+    ...p,
+    filterId: 'coquette-blush',
+    filterIntensity: 85,
+  }));
+
+  const coquetteStickers: PlacedSticker[] = [
+    { id: 'coq_st_1', svgType: 'satin-bow', x: 16, y: count === 1 ? 12 : 9, scale: 1.05, rotation: -12 },
+    { id: 'coq_st_2', svgType: 'pearl-sparkle', x: 85, y: count === 1 ? 15 : 13, scale: 0.9, rotation: 8 },
+    { id: 'coq_st_3', svgType: 'lace-heart', x: 82, y: count === 1 ? 85 : 90, scale: 0.95, rotation: 10 },
+  ];
+
+  // -------------------------------------------------------------------------
+  // 2. Soft Milk 4-Cut — Korean photobooth creamy glow & clean minimal strip
+  // -------------------------------------------------------------------------
+  const milkLayout: LayoutId = count === 1 ? 'polaroid-stack' : count === 6 ? 'six-shot-strip' : 'classic-strip';
+  const milkFrame: FrameConfig = {
+    layoutId: milkLayout,
+    backgroundColor: '#FDFBF7',
+    borderColor: '#1F1D1D',
+    borderWidth: 0,
+    borderRadius: 8,
+    photoGap: count === 1 ? 0 : 14,
+    aspectRatio: 'strip',
+    paperTexture: 'cream-grain',
+    title: displayName,
+    subtitle: friendName ? `for ${friendName} ♡` : memoryLine,
+    showDateStamp: true,
+    dateStampText: dateStr,
+    dateStampColor: '#71717A',
+    dateStampFont: 'clean',
+  };
+
+  const milkPhotos: CapturedPhoto[] = capturedPhotos.map((p) => ({
+    ...p,
+    filterId: 'soft-milk',
+    filterIntensity: 85,
+  }));
+
+  const milkStickers: PlacedSticker[] = [
+    { id: 'mlk_st_1', svgType: 'stamp-keep', x: 78, y: count === 1 ? 86 : 92, scale: 0.9, rotation: -4 },
+  ];
+
+  // -------------------------------------------------------------------------
+  // 3. OG Dispo '04 — Authentic disposable warmth, grain & orange date
   // -------------------------------------------------------------------------
   const ogLayout: LayoutId = count === 1 ? 'polaroid-stack' : count === 6 ? 'six-shot-strip' : 'classic-strip';
   const ogFrame: FrameConfig = {
     layoutId: ogLayout,
-    backgroundColor: '#F7F4EC', // Authentic warm cream film border
+    backgroundColor: '#F7F4EC',
     borderColor: '#1F1D1D',
     borderWidth: 0,
-    borderRadius: count === 1 ? 4 : 4,
+    borderRadius: 4,
     photoGap: count === 1 ? 0 : 14,
     aspectRatio: 'strip',
+    paperTexture: 'cream-grain',
     title: displayName.toUpperCase(),
-    subtitle: friendName ? `For ${friendName} • Core Memories ✨` : 'Disposable 35mm • Core Memories',
+    subtitle: friendName ? `For ${friendName} • 35mm` : 'Disposable 35mm • Core Memories',
     showDateStamp: true,
     dateStampText: dateStr,
     dateStampColor: '#F59E0B',
@@ -40,19 +109,20 @@ export function generateAutoMemories(
   }));
 
   // -------------------------------------------------------------------------
-  // 2. Y2K Flash — Punchy direct-flash highlights, metallic lavender, chrome stars
+  // 4. Y2K Digicam — Direct flash pop, cyber lilac & chrome stars
   // -------------------------------------------------------------------------
   const y2kLayout: LayoutId = count === 1 ? 'y2k-collage' : count <= 4 ? 'y2k-collage' : 'six-shot-strip';
   const y2kFrame: FrameConfig = {
     layoutId: y2kLayout,
-    backgroundColor: '#EDE9FE', // Metallic Cyber Lilac
+    backgroundColor: '#EDE9FE',
     borderColor: '#1F1D1D',
     borderWidth: 2,
     borderRadius: 16,
     photoGap: 16,
     aspectRatio: 'strip',
-    title: `${displayName.toUpperCase()} • Y2K ARCHIVE`,
-    subtitle: friendName ? `Main Character: ${friendName} ⚡` : 'Main Character Energy • 2000s Pop',
+    paperTexture: 'polka',
+    title: `${displayName.toUpperCase()} • Y2K`,
+    subtitle: friendName ? `main character: ${friendName}` : '2000s digicam flash',
     showDateStamp: true,
     dateStampText: dateStr,
     dateStampColor: '#C026D3',
@@ -62,74 +132,28 @@ export function generateAutoMemories(
   const y2kPhotos: CapturedPhoto[] = capturedPhotos.map((p) => ({
     ...p,
     filterId: 'y2k-flash',
-    filterIntensity: 90,
-  }));
-
-  const y2kStickers: PlacedSticker[] = [
-    { id: 'y2k_st_1', emoji: '⭐', x: 16, y: count === 1 ? 14 : 10, scale: 1.15, rotation: -14 },
-    { id: 'y2k_st_2', emoji: '⚡', x: 84, y: count === 1 ? 15 : 11, scale: 1.1, rotation: 12 },
-    { id: 'y2k_st_3', emoji: '💖', x: 82, y: count === 1 ? 84 : 88, scale: 1.2, rotation: -8 },
-  ];
-
-  const y2kCaptions: PlacedCaption[] = [
-    {
-      id: 'y2k_cap_1',
-      text: 'MAIN CHARACTER ENERGY 🕶️',
-      x: 50,
-      y: count === 1 ? 83 : 92,
-      fontSize: 20,
-      fontFamily: 'Space Grotesk',
-      color: '#0F172A',
-      backgroundColor: 'rgba(255, 255, 255, 0.95)',
-      rotation: -1,
-    },
-  ];
-
-  // -------------------------------------------------------------------------
-  // 3. Dreamy Pastel — Soft highlight bloom, gentle pastels & white pill borders
-  // -------------------------------------------------------------------------
-  const dreamyLayout: LayoutId = count === 1 ? 'modern-editorial' : count <= 4 ? 'minimal-grid' : 'six-shot-strip';
-  const dreamyFrame: FrameConfig = {
-    layoutId: dreamyLayout,
-    backgroundColor: '#FCE7F3', // Cotton Candy Blush
-    borderColor: '#FFFFFF',
-    borderWidth: 3,
-    borderRadius: 22,
-    photoGap: 18,
-    aspectRatio: 'portrait',
-    title: displayName,
-    subtitle: friendName ? `Good memories with ${friendName} ✨` : branding.tagline,
-    showDateStamp: true,
-    dateStampText: dateStr,
-    dateStampColor: '#DB2777',
-    dateStampFont: 'clean',
-  };
-
-  const dreamyPhotos: CapturedPhoto[] = capturedPhotos.map((p) => ({
-    ...p,
-    filterId: 'dreamy',
     filterIntensity: 85,
   }));
 
-  const dreamyStickers: PlacedSticker[] = [
-    { id: 'drm_st_1', emoji: '🌸', x: 18, y: count === 1 ? 16 : 12, scale: 1.1, rotation: -10 },
-    { id: 'drm_st_2', emoji: '✨', x: 82, y: count === 1 ? 84 : 88, scale: 1.1, rotation: 15 },
+  const y2kStickers: PlacedSticker[] = [
+    { id: 'y2k_st_1', svgType: 'star-doodle', x: 16, y: count === 1 ? 14 : 10, scale: 0.95, rotation: -14 },
+    { id: 'y2k_st_2', svgType: 'stamp-main', x: 78, y: count === 1 ? 85 : 91, scale: 0.95, rotation: -3 },
   ];
 
   // -------------------------------------------------------------------------
-  // 4. Meme & Fun — Comic-style tilts, washi tape, vibrant pop & funny badges
+  // 5. Scrapbook Chaos — Gingham butter yellow, washi tape & playful tilts
   // -------------------------------------------------------------------------
-  const funLayout: LayoutId = 'scrapbook';
   const funFrame: FrameConfig = {
-    layoutId: funLayout,
-    backgroundColor: '#FEF08A', // Playful Butter Yellow
+    layoutId: 'scrapbook',
+    backgroundColor: '#FEF9C3',
     borderColor: '#1F1D1D',
     borderWidth: 1,
     borderRadius: 12,
     photoGap: 20,
     aspectRatio: 'strip',
-    title: displayName.toUpperCase(),
-    subtitle: friendName ? `${friendName}'s Certified Chaos Club 😜` : 'Certified Chaos • Core Memories',
+    paperTexture: 'gingham',
+    title: displayName.toLowerCase(),
+    subtitle: friendName ? `${friendName}'s chaos club` : 'unserious core memories',
     showDateStamp: true,
     dateStampText: dateStr,
     dateStampColor: '#E11D48',
@@ -138,44 +162,33 @@ export function generateAutoMemories(
 
   const funPhotos: CapturedPhoto[] = capturedPhotos.map((p, idx) => ({
     ...p,
-    filterId: idx % 2 === 0 ? 'crisp' : 'kodak-gold',
+    filterId: idx % 2 === 0 ? 'peach-soda' : 'kodak-gold',
     filterIntensity: 85,
   }));
 
   const funStickers: PlacedSticker[] = [
-    { id: 'fun_st_1', emoji: '😜', x: 18, y: count === 1 ? 15 : 12, scale: 1.2, rotation: -12 },
-    { id: 'fun_st_2', emoji: '🔥', x: 84, y: count === 1 ? 16 : 14, scale: 1.1, rotation: 10 },
-    { id: 'fun_st_3', emoji: '✌️', x: 82, y: count === 1 ? 84 : 89, scale: 1.2, rotation: 8 },
+    { id: 'fun_st_1', svgType: 'washi-pink', x: 18, y: count === 1 ? 14 : 11, scale: 1.0, rotation: -16 },
+    { id: 'fun_st_2', svgType: 'cherry-doodle', x: 84, y: count === 1 ? 16 : 14, scale: 0.9, rotation: 10 },
+    { id: 'fun_st_3', svgType: 'stamp-unserious', x: 76, y: count === 1 ? 86 : 91, scale: 0.95, rotation: 4 },
   ];
 
-  const funCaptions: PlacedCaption[] = [
-    {
-      id: 'fun_cap_1',
-      text: 'No thoughts, head empty ✌️',
-      x: 50,
-      y: count === 1 ? 82 : 93,
-      fontSize: 22,
-      fontFamily: 'Caveat',
-      color: '#1F1D1D',
-      backgroundColor: 'rgba(255, 255, 255, 0.9)',
-      rotation: -2,
-    },
-  ];
+  const funCaptions: PlacedCaption[] = [];
 
   // -------------------------------------------------------------------------
-  // 5. Editorial Collage — High-fashion magazine masthead, clean lines & matte tone
+  // 6. Editorial Diary — Warm linen, clean museum lines & angel glow
   // -------------------------------------------------------------------------
   const editorialLayout: LayoutId = count === 1 ? 'modern-editorial' : count === 6 ? 'contact-sheet' : 'modern-editorial';
   const editorialFrame: FrameConfig = {
     layoutId: editorialLayout,
-    backgroundColor: '#F5EFEB', // Warm Editorial Linen Taupe
+    backgroundColor: '#F5EFEB',
     borderColor: '#1F1D1D',
     borderWidth: 1,
-    borderRadius: 2, // Sharp high-fashion museum corners
+    borderRadius: 4,
     photoGap: 16,
     aspectRatio: 'portrait',
-    title: `${displayName.toUpperCase()} • VOLUME 01`,
-    subtitle: friendName ? `PHOTOGRAPHY ARCHIVE • FEATURING ${friendName.toUpperCase()}` : 'PHOTOGRAPHY ARCHIVE • ISSUE NO. 1',
+    paperTexture: 'cream-grain',
+    title: `${displayName.toUpperCase()} • ARCHIVE`,
+    subtitle: friendName ? `FEATURING ${friendName.toUpperCase()}` : 'PRIVATE DIARY • ISSUE 01',
     showDateStamp: true,
     dateStampText: dateStr,
     dateStampColor: '#1F1D1D',
@@ -184,57 +197,67 @@ export function generateAutoMemories(
 
   const editorialPhotos: CapturedPhoto[] = capturedPhotos.map((p) => ({
     ...p,
-    filterId: 'cinematic',
+    filterId: 'angel-glow',
     filterIntensity: 80,
   }));
 
   return [
     {
+      id: 'coquette-ribbon',
+      name: 'Coquette Ribbon',
+      badge: 'Soft & Sweet',
+      description: 'Rosy pastel glow, scalloped lace border, satin bow & lace heart stickers.',
+      frameConfig: withMemory(coquetteFrame),
+      photos: coquettePhotos,
+      stickers: coquetteStickers,
+      captions: [],
+    },
+    {
+      id: 'soft-milk',
+      name: 'Soft Milk 4-Cut',
+      badge: 'Korean Booth',
+      description: 'Creamy skin-brightening Life4Cut tones on warm textured paper.',
+      frameConfig: withMemory(milkFrame),
+      photos: milkPhotos,
+      stickers: milkStickers,
+      captions: [],
+    },
+    {
       id: 'og-film',
-      name: 'OG Film Strip',
-      badge: 'Authentic 35mm',
-      description: 'Disposable-camera warmth, authentic film grain, subtle vignette, and retro cream borders.',
-      frameConfig: ogFrame,
+      name: "OG Dispo '04",
+      badge: '35mm Film',
+      description: 'Disposable-camera warmth, authentic film grain, and retro orange date.',
+      frameConfig: withMemory(ogFrame),
       photos: ogPhotos,
       stickers: [],
       captions: [],
     },
     {
       id: 'y2k-flash',
-      name: 'Y2K Flash',
+      name: 'Y2K Digicam',
       badge: 'Direct Flash',
-      description: 'Punchy contrast, vivid flash highlights, metallic lavender frame, chrome stars & stars.',
-      frameConfig: y2kFrame,
+      description: 'Punchy flash highlights, cyber lilac polka frame, and doodle stars.',
+      frameConfig: withMemory(y2kFrame),
       photos: y2kPhotos,
       stickers: y2kStickers,
-      captions: y2kCaptions,
-    },
-    {
-      id: 'dreamy-pastel',
-      name: 'Dreamy Pastel',
-      badge: 'Soft Ethereal',
-      description: 'Soft highlight bloom, pastel color grading, cotton candy frame, and smooth rounded corners.',
-      frameConfig: dreamyFrame,
-      photos: dreamyPhotos,
-      stickers: dreamyStickers,
       captions: [],
     },
     {
       id: 'meme-fun',
-      name: 'Meme & Fun',
-      badge: 'Playful & Chaos',
-      description: 'Vibrant saturated pop, scrapbook washi tape, funny expressive stickers and playful tilts.',
-      frameConfig: funFrame,
+      name: 'Scrapbook Chaos',
+      badge: 'Gingham & Tape',
+      description: 'Gingham picnic paper, washi tape, cherry doodles, and playful tilts.',
+      frameConfig: withMemory(funFrame),
       photos: funPhotos,
       stickers: funStickers,
       captions: funCaptions,
     },
     {
       id: 'editorial',
-      name: 'Editorial Collage',
-      badge: 'Vogue Magazine',
-      description: 'Magazine-grade masthead layout, balanced contrast, lifted matte shadows, and warm taupe.',
-      frameConfig: editorialFrame,
+      name: 'Editorial Diary',
+      badge: 'Clean Archive',
+      description: 'Warm linen paper, angelic highlight bloom, and timeless gallery spacing.',
+      frameConfig: withMemory(editorialFrame),
       photos: editorialPhotos,
       stickers: [],
       captions: [],

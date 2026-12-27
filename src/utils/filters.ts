@@ -1,14 +1,70 @@
 import { FilterDefinition } from '../types';
 
 export const FILTERS: FilterDefinition[] = [
-  // --- A. OG / RETRO FILTERS ---
+  // --- 0. SOFT & CUTE (Coquette / Life4Cut / Glow) ---
   {
     id: 'original',
     name: 'Original',
-    category: 'modern',
+    category: 'soft',
     description: 'Raw, unedited capture with natural lighting',
     cssFilter: () => 'none',
   },
+  {
+    id: 'soft-milk',
+    name: 'Soft Milk',
+    category: 'soft',
+    description: 'Creamy Korean 4-cut brightness with gentle, flattering skin tones',
+    overlay: 'soft-milk',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `brightness(${1 + 0.13 * f}) contrast(${1 - 0.08 * f}) saturate(${1 - 0.08 * f}) sepia(${0.08 * f})`;
+    },
+  },
+  {
+    id: 'coquette-blush',
+    name: 'Coquette Blush',
+    category: 'soft',
+    description: 'Rosy pastel warmth, dreamy bloom, and soft-focus romance',
+    overlay: 'coquette-blush',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `brightness(${1 + 0.11 * f}) contrast(${1 - 0.06 * f}) saturate(${1 + 0.14 * f}) hue-rotate(${-6 * f}deg)`;
+    },
+  },
+  {
+    id: 'angel-glow',
+    name: 'Angel Glow',
+    category: 'soft',
+    description: 'Ethereal halation & soft radiant highlights like a dream diary',
+    overlay: 'angel-halation',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `brightness(${1 + 0.14 * f}) contrast(${1 - 0.1 * f}) saturate(${1 + 0.08 * f})`;
+    },
+  },
+  {
+    id: 'peach-soda',
+    name: 'Peach Soda',
+    category: 'soft',
+    description: 'Warm peachy-pink afternoon glow with sweet summery highlights',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `sepia(${0.18 * f}) saturate(${1 + 0.25 * f}) brightness(${1 + 0.08 * f}) hue-rotate(${-10 * f}deg)`;
+    },
+  },
+  {
+    id: 'sugar-dust',
+    name: 'Sugar Dust',
+    category: 'soft',
+    description: 'Cotton-candy pastels sprinkled with delicate film sparkles',
+    overlay: 'sparkle-dust',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `brightness(${1 + 0.1 * f}) contrast(${1 - 0.08 * f}) saturate(${1 + 0.1 * f})`;
+    },
+  },
+
+  // --- A. OG / RETRO FILTERS ---
   {
     id: 'og-instagram',
     name: 'OG Instagram',
@@ -377,6 +433,76 @@ export function applyCanvasOverlay(
     leak.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = leak;
     ctx.fillRect(0, 0, width, height);
+  } else if (overlayType === 'coquette-blush') {
+    // Rosy pastel wash + soft vignette
+    const rose = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.45,
+      Math.min(width, height) * 0.2,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.72
+    );
+    rose.addColorStop(0, `rgba(255, 232, 240, ${0.18 * factor})`);
+    rose.addColorStop(0.65, `rgba(251, 207, 232, ${0.14 * factor})`);
+    rose.addColorStop(1, `rgba(244, 114, 182, ${0.16 * factor})`);
+    ctx.fillStyle = rose;
+    ctx.fillRect(0, 0, width, height);
+  } else if (overlayType === 'angel-halation') {
+    // Soft radiant white-lilac halation
+    const halo = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.3,
+      12,
+      width * 0.5,
+      height * 0.45,
+      Math.max(width, height) * 0.65
+    );
+    halo.addColorStop(0, `rgba(255, 255, 255, ${0.32 * factor})`);
+    halo.addColorStop(0.5, `rgba(243, 232, 255, ${0.15 * factor})`);
+    halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, width, height);
+  } else if (overlayType === 'soft-milk') {
+    // Creamy Life4Cut milky highlight lift
+    ctx.fillStyle = `rgba(255, 250, 245, ${0.12 * factor})`;
+    ctx.fillRect(0, 0, width, height);
+  } else if (overlayType === 'sparkle-dust') {
+    // Delicate deterministic sparkle specks
+    const bloom = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.4,
+      10,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.65
+    );
+    bloom.addColorStop(0, `rgba(255, 240, 250, ${0.18 * factor})`);
+    bloom.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = bloom;
+    ctx.fillRect(0, 0, width, height);
+
+    const spots = [
+      [0.14, 0.18, 1],
+      [0.86, 0.15, 0.8],
+      [0.22, 0.78, 0.7],
+      [0.82, 0.82, 1.1],
+      [0.72, 0.34, 0.6],
+      [0.18, 0.48, 0.75],
+    ];
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.75 * factor})`;
+    spots.forEach(([sx, sy, sc]) => {
+      const cx = width * sx;
+      const cy = height * sy;
+      const r = Math.max(5, Math.min(width, height) * 0.022 * sc);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r);
+      ctx.quadraticCurveTo(cx, cy, cx + r, cy);
+      ctx.quadraticCurveTo(cx, cy, cx, cy + r);
+      ctx.quadraticCurveTo(cx, cy, cx - r, cy);
+      ctx.quadraticCurveTo(cx, cy, cx, cy - r);
+      ctx.fill();
+    });
   } else if (overlayType === 'date-stamp') {
     // Retro orange 7-segment digital date stamp in corner
     const now = new Date();

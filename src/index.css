@@ -21,16 +21,34 @@
 
 body {
   font-family: var(--font-sans);
-  background-color: #FDFBF7;
-  color: #1F1D1D;
+  background-color: #09090B;
+  color: #FAFAFA;
   overflow-x: hidden;
   touch-action: manipulation;
 }
 
-/* Custom subtle noise background */
-.bg-grain {
-  background-image: radial-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 0);
-  background-size: 20px 20px;
+/* Dark Spatial Studio subtle grid + radial glow */
+.bg-spatial {
+  background-color: #09090B;
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(34, 211, 238, 0.12), transparent 45%),
+    radial-gradient(circle at 80% 75%, rgba(168, 85, 247, 0.14), transparent 45%),
+    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 0);
+  background-size: 100% 100%, 100% 100%, 28px 28px;
+}
+
+.glass-panel {
+  background: rgba(24, 24, 27, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.glass-pill {
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 /* Flash animation for camera */

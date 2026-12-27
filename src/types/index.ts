@@ -1,4 +1,4 @@
-export type Step = 'welcome' | 'camera' | 'auto-results' | 'review' | 'filter' | 'frame' | 'stickers' | 'export';
+export type Step = 'welcome' | 'camera' | 'spatial-studio' | 'auto-results' | 'review' | 'filter' | 'frame' | 'stickers' | 'export' | 'keeps';
 
 export type ShotCount = 1 | 3 | 4 | 6;
 export type CountdownDuration = 1 | 3 | 5 | 10;
@@ -10,9 +10,17 @@ export interface CapturedPhoto {
   filterId: string;
   filterIntensity: number; // 0 to 100
   timestamp: number;
+  motionFrames?: string[]; // ~1.2s pre-shutter frames for Living 4-Cut Strip
 }
 
-export type FilterCategory = 'retro' | 'modern';
+export interface DoodleStroke {
+  id: string;
+  color: string;
+  width: number;
+  points: { x: number; y: number }[]; // normalized 0-100 percentage coordinates
+}
+
+export type FilterCategory = 'soft' | 'retro' | 'modern';
 
 export interface FilterDefinition {
   id: string;
@@ -20,7 +28,19 @@ export interface FilterDefinition {
   category: FilterCategory;
   description: string;
   cssFilter: (intensity: number) => string;
-  overlay?: 'grain' | 'vhs' | 'date-stamp' | 'vignette' | 'light-leak' | 'grain-vignette' | 'chrome-flash' | 'dreamy-bloom';
+  overlay?:
+    | 'grain'
+    | 'vhs'
+    | 'date-stamp'
+    | 'vignette'
+    | 'light-leak'
+    | 'grain-vignette'
+    | 'chrome-flash'
+    | 'dreamy-bloom'
+    | 'coquette-blush'
+    | 'angel-halation'
+    | 'soft-milk'
+    | 'sparkle-dust';
   tintColor?: string;
   contrast?: number;
   brightness?: number;
@@ -39,6 +59,8 @@ export type LayoutId =
   | 'y2k-collage'        // Playful chunky border
   | 'modern-editorial';  // Editorial spacing & typography
 
+export type PaperTexture = 'plain' | 'cream-grain' | 'gingham' | 'lace' | 'polka';
+
 export interface FrameConfig {
   layoutId: LayoutId;
   backgroundColor: string;
@@ -47,6 +69,7 @@ export interface FrameConfig {
   borderRadius: number; // in px
   photoGap: number; // in px
   aspectRatio: 'strip' | 'square' | 'portrait';
+  paperTexture?: PaperTexture;
   title: string;
   subtitle: string;
   showDateStamp: boolean;
@@ -86,7 +109,14 @@ export interface BrandingConfig {
   accentTheme: 'butter' | 'blush' | 'lilac' | 'sage' | 'peach';
 }
 
-export type AutoDesignId = 'og-film' | 'y2k-flash' | 'dreamy-pastel' | 'meme-fun' | 'editorial';
+export type AutoDesignId =
+  | 'coquette-ribbon'
+  | 'soft-milk'
+  | 'og-film'
+  | 'y2k-flash'
+  | 'dreamy-pastel'
+  | 'meme-fun'
+  | 'editorial';
 
 export interface GeneratedDesign {
   id: AutoDesignId;
