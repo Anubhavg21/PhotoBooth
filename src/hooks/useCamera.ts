@@ -1,26 +1,59 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 
+const CAMERA_FACING_STORAGE_KEY = 'click_keep_camera_facing_v1';
+
+function getStoredFacingMode(): 'user' | 'environment' {
+  if (typeof window === 'undefined') return 'user';
+  try {
+    const saved = localStorage.getItem(CAMERA_FACING_STORAGE_KEY);
+    if (saved === 'user' || saved === 'environment') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'user';
+}
+
+function saveFacingMode(mode: 'user' | 'environment'): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(CAMERA_FACING_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export interface CameraState {
   isActive: boolean;
   isLoading: boolean;
   error: string | null;
   facingMode: 'user' | 'environment';
   hasMultipleCameras: boolean;
+  captureWidth: number;
+  captureHeight: number;
 }
+
+const RESOLUTION_LADDER: Array<{ width: number; height: number }> = [
+  { width: 2560, height: 1920 },
+  { width: 1920, height: 1440 },
+  { width: 1280, height: 960 },
+  { width: 640, height: 480 },
+];
 
 export function useCamera() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const facingModeRef = useRef<'user' | 'environment'>(getStoredFacingMode());
 
   const [state, setState] = useState<CameraState>({
     isActive: false,
     isLoading: false,
     error: null,
-    facingMode: 'user',
+    facingMode: facingModeRef.current,
     hasMultipleCameras: false,
+    captureWidth: 0,
+    captureHeight: 0,
   });
 
-  // Check available video devices
   const checkDevices = useCallback(async () => {
     try {
       if (!navigator.mediaDevices?.enumerateDevices) return;
@@ -32,7 +65,6 @@ export function useCamera() {
     }
   }, []);
 
-  // Stop current active stream
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -41,13 +73,13 @@ export function useCamera() {
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
-    setState((prev) => ({ ...prev, isActive: false, isLoading: false }));
+    setState((prev) => ({ ...prev, isActive: false, isLoading: false, captureWidth: 0, captureHeight: 0 }));
   }, []);
 
-  // Start camera with requested facingMode
   const startCamera = useCallback(
-    async (preferredFacing: 'user' | 'environment' = state.facingMode) => {
-      // Check secure context
+    async (preferredFacing?: 'user' | 'environment', useExact: boolean = false) => {
+      const targetFacing = preferredFacing || facingModeRef.current;
+
       if (
         typeof window !== 'undefined' &&
         !window.isSecureContext &&
@@ -57,7 +89,7 @@ export function useCamera() {
         setState((prev) => ({
           ...prev,
           isLoading: false,
-          error: 'Camera requires a secure HTTPS connection or localhost in modern browsers.',
+          error: 'Camera needs a secure connection. You can still upload photos.',
         }));
         return;
       }
@@ -66,54 +98,106 @@ export function useCamera() {
         setState((prev) => ({
           ...prev,
           isLoading: false,
-          error: 'Camera is not supported on this browser. You can still upload your photos below!',
+          error: 'This browser cannot open the camera. You can still upload photos.',
         }));
         return;
       }
 
       stopCamera();
+      facingModeRef.current = targetFacing;
       setState((prev) => ({
         ...prev,
         isLoading: true,
         error: null,
-        facingMode: preferredFacing,
+        facingMode: targetFacing,
       }));
 
-      try {
+      const requestStream = async (exact: boolean, width: number, height: number): Promise<MediaStream> => {
         const constraints: MediaStreamConstraints = {
           video: {
-            facingMode: preferredFacing,
-            width: { ideal: 1280 },
-            height: { ideal: 960 },
+            facingMode: exact ? { exact: targetFacing } : { ideal: targetFacing },
+            width: { ideal: width },
+            height: { ideal: height },
+            frameRate: { ideal: 30 },
           },
           audio: false,
         };
+        return navigator.mediaDevices.getUserMedia(constraints);
+      };
 
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const openBestStream = async (exact: boolean): Promise<MediaStream> => {
+        let lastError: unknown = null;
+        for (const res of RESOLUTION_LADDER) {
+          try {
+            return await requestStream(exact, res.width, res.height);
+          } catch (err) {
+            lastError = err;
+            const name = (err as Error).name;
+            if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'NotReadableError') {
+              throw err;
+            }
+          }
+        }
+        throw lastError;
+      };
+
+      try {
+        let stream: MediaStream;
+        try {
+          stream = await openBestStream(useExact);
+        } catch (firstErr: unknown) {
+          const e = firstErr as Error;
+          if (useExact && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) {
+            stream = await openBestStream(false);
+          } else {
+            throw firstErr;
+          }
+        }
+
         streamRef.current = stream;
+
+        const videoTrack = stream.getVideoTracks()[0];
+        const settings = videoTrack?.getSettings?.();
+        const actualFacing: 'user' | 'environment' =
+          settings?.facingMode === 'environment'
+            ? 'environment'
+            : settings?.facingMode === 'user'
+              ? 'user'
+              : targetFacing;
+
+        facingModeRef.current = actualFacing;
+        saveFacingMode(actualFacing);
 
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play();
         }
 
+        const captureWidth = settings?.width || videoRef.current?.videoWidth || 0;
+        const captureHeight = settings?.height || videoRef.current?.videoHeight || 0;
+
         setState((prev) => ({
           ...prev,
           isActive: true,
           isLoading: false,
           error: null,
+          facingMode: actualFacing,
+          captureWidth,
+          captureHeight,
         }));
 
         await checkDevices();
       } catch (err: unknown) {
         const errorObj = err as Error;
-        let message = 'Unable to access camera. Please allow camera permissions or upload photos.';
+        let message = 'Unable to open the camera. Allow camera access, or upload photos.';
         if (errorObj.name === 'NotAllowedError' || errorObj.name === 'PermissionDeniedError') {
-          message = 'Camera permission was denied. Please allow camera access in your browser settings or use the upload option below.';
+          message = 'Camera permission was denied. Allow camera access, or upload photos.';
         } else if (errorObj.name === 'NotFoundError' || errorObj.name === 'DevicesNotFoundError') {
-          message = 'No camera found on this device. You can upload photos directly from your camera roll!';
+          message = 'No camera was found on this device. Upload photos from your gallery.';
         } else if (errorObj.name === 'NotReadableError' || errorObj.name === 'TrackStartError') {
-          message = 'Camera is currently in use by another application. Please close other camera apps and retry.';
+          message = 'The camera is being used by another app. Close it, then try again or upload photos.';
+        } else if (errorObj.name === 'OverconstrainedError') {
+          message = 'Could not switch to that camera. Try again, or upload photos.';
         }
 
         setState((prev) => ({
@@ -124,22 +208,20 @@ export function useCamera() {
         }));
       }
     },
-    [checkDevices, state.facingMode, stopCamera]
+    [checkDevices, stopCamera]
   );
 
-  // Switch between front and back camera
   const switchCamera = useCallback(async () => {
-    const nextFacing = state.facingMode === 'user' ? 'environment' : 'user';
-    await startCamera(nextFacing);
-  }, [startCamera, state.facingMode]);
+    const nextFacing = facingModeRef.current === 'user' ? 'environment' : 'user';
+    await startCamera(nextFacing, true);
+  }, [startCamera]);
 
-  // Capture current high-res frame from video stream
   const captureFrame = useCallback((): string | null => {
     const video = videoRef.current;
     if (!video || !state.isActive) return null;
 
-    const width = video.videoWidth || 640;
-    const height = video.videoHeight || 480;
+    const width = video.videoWidth || 1280;
+    const height = video.videoHeight || 960;
 
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -147,17 +229,18 @@ export function useCamera() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    // If front camera, mirror horizontally so preview matches mirror selfie experience
-    if (state.facingMode === 'user') {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    if (facingModeRef.current === 'user') {
       ctx.translate(width, 0);
       ctx.scale(-1, 1);
     }
 
     ctx.drawImage(video, 0, 0, width, height);
-    return canvas.toDataURL('image/jpeg', 0.95);
-  }, [state.isActive, state.facingMode]);
+    return canvas.toDataURL('image/jpeg', 0.98);
+  }, [state.isActive]);
 
-  // Clean up stream on unmount
   useEffect(() => {
     return () => {
       stopCamera();

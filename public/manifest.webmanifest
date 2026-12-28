@@ -1,0 +1,17 @@
+{
+  "name": "Kept",
+  "short_name": "Kept",
+  "description": "A private album for real moments. Kept on this device.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F1EA",
+  "theme_color": "#F6F1EA",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

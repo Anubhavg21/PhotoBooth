@@ -145,7 +145,7 @@ export async function exportLivingStripVideo(
       ctx.fillStyle = '#FAFAFA';
       ctx.font = '700 26px "Space Grotesk", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(title.trim() || 'CLICK & KEEP', canvas.width / 2, canvas.height - 62);
+      ctx.fillText(title.trim() || 'Kept', canvas.width / 2, canvas.height - 62);
 
       ctx.fillStyle = '#22D3EE';
       ctx.font = 'bold 20px "VT323", monospace';

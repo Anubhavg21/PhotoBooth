@@ -216,12 +216,12 @@ export const SpatialStage3D: React.FC<SpatialStage3DProps> = ({
     // Lights
     const ambient = new THREE.AmbientLight(0xffffff, 0.9);
     scene.add(ambient);
-    const cyanLight = new THREE.PointLight(0x22d3ee, 2.2, 18);
-    cyanLight.position.set(-3, 2.5, 4);
-    scene.add(cyanLight);
-    const purpleLight = new THREE.PointLight(0xc084fc, 2.0, 18);
-    purpleLight.position.set(3, -2, 3.5);
-    scene.add(purpleLight);
+    const blushLight = new THREE.PointLight(0xf9a8d4, 2.0, 18);
+    blushLight.position.set(-3, 2.5, 4);
+    scene.add(blushLight);
+    const butterLight = new THREE.PointLight(0xfde68a, 1.8, 18);
+    butterLight.position.set(3, -2, 3.5);
+    scene.add(butterLight);
 
     // Root 3D group for tilt/spin
     const stageGroup = new THREE.Group();
@@ -292,7 +292,7 @@ export const SpatialStage3D: React.FC<SpatialStage3DProps> = ({
 
       // Sleek wireframe edge glow
       const edgesGeo = new THREE.EdgesGeometry(boxGeo);
-      const edgesMat = new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.45 });
+      const edgesMat = new THREE.LineBasicMaterial({ color: 0xf9a8d4, transparent: true, opacity: 0.55 });
       geometriesToDispose.push(edgesGeo);
       otherMaterialsToDispose.push(edgesMat);
       cube.add(new THREE.LineSegments(edgesGeo, edgesMat));
@@ -312,7 +312,7 @@ export const SpatialStage3D: React.FC<SpatialStage3DProps> = ({
       // Glass / Metallic backing frame
       const frameGeo = new THREE.BoxGeometry(planeW + 0.14, planeH + 0.14, 0.08);
       const frameMat = new THREE.MeshStandardMaterial({
-        color: mode === 'prism' ? 0x22d3ee : 0x18181b,
+        color: mode === 'prism' ? 0xf9a8d4 : 0xf8efe6,
         metalness: 0.8,
         roughness: 0.2,
         transparent: mode === 'prism',
@@ -327,7 +327,7 @@ export const SpatialStage3D: React.FC<SpatialStage3DProps> = ({
       if (mode === 'prism' || mode === 'orbit') {
         const ringGeo = new THREE.TorusGeometry(2.35, 0.018, 16, 96);
         const ringMat = new THREE.MeshBasicMaterial({
-          color: 0x22d3ee,
+          color: 0xf9a8d4,
           transparent: true,
           opacity: 0.55,
         });
@@ -340,7 +340,7 @@ export const SpatialStage3D: React.FC<SpatialStage3DProps> = ({
 
         if (mode === 'orbit') {
           const ring2Mat = new THREE.MeshBasicMaterial({
-            color: 0xc084fc,
+            color: 0xfde68a,
             transparent: true,
             opacity: 0.5,
           });
@@ -364,7 +364,7 @@ export const SpatialStage3D: React.FC<SpatialStage3DProps> = ({
     }
     pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const pMat = new THREE.PointsMaterial({
-      color: 0xa5f3fc,
+      color: 0xfbcfe8,
       size: 0.045,
       transparent: true,
       opacity: 0.65,

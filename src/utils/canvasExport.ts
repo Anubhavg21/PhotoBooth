@@ -1,6 +1,7 @@
-import { CapturedPhoto, FrameConfig, PlacedSticker, PlacedCaption, PaperTexture, DoodleStroke } from '../types';
+import { CapturedPhoto, FrameConfig, PlacedSticker, PlacedCaption, PaperTexture, DoodleStroke, PhotoCrop } from '../types';
 import { getFilter, applyCanvasOverlay } from './filters';
 import { drawCustomStickerOnCanvas } from './stickers';
+import { isMemoryLayout, memoryLayoutSize, renderMemoryLayout } from './memoryFrameLayouts';
 
 // Helper to load HTMLImageElement from data URL
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -21,7 +22,8 @@ function drawImageCover(
   y: number,
   width: number,
   height: number,
-  radius: number = 0
+  radius: number = 0,
+  crop?: PhotoCrop
 ) {
   ctx.save();
   if (radius > 0) {
@@ -34,18 +36,23 @@ function drawImageCover(
   const targetRatio = width / height;
   let renderWidth = width;
   let renderHeight = height;
-  let offsetX = x;
-  let offsetY = y;
 
   if (imgRatio > targetRatio) {
-    // Image is wider than target
     renderWidth = height * imgRatio;
-    offsetX = x - (renderWidth - width) / 2;
   } else {
-    // Image is taller than target
     renderHeight = width / imgRatio;
-    offsetY = y - (renderHeight - height) / 2;
   }
+
+  const zoom = Math.max(1, crop?.zoom ?? 1);
+  renderWidth *= zoom;
+  renderHeight *= zoom;
+
+  const maxPanX = Math.max(0, (renderWidth - width) / 2);
+  const maxPanY = Math.max(0, (renderHeight - height) / 2);
+  const panX = Math.max(-1, Math.min(1, crop?.offsetX ?? 0)) * maxPanX;
+  const panY = Math.max(-1, Math.min(1, crop?.offsetY ?? 0)) * maxPanY;
+  const offsetX = x - (renderWidth - width) / 2 + panX;
+  const offsetY = y - (renderHeight - height) / 2 + panY;
 
   ctx.drawImage(img, offsetX, offsetY, renderWidth, renderHeight);
   ctx.restore();
@@ -155,6 +162,8 @@ export async function renderCompositionToCanvas(
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   const photoCount = photos.length;
   const layout = frameConfig.layoutId;
@@ -163,7 +172,11 @@ export async function renderCompositionToCanvas(
   let canvasWidth = 1000;
   let canvasHeight = 2200;
 
-  if (photoCount === 1) {
+  if (isMemoryLayout(layout)) {
+    const size = memoryLayoutSize(layout);
+    canvasWidth = size.width;
+    canvasHeight = size.height;
+  } else if (photoCount === 1) {
     canvasWidth = 1000;
     canvasHeight = 1350;
   } else if (layout === 'classic-strip') {
@@ -190,6 +203,18 @@ export async function renderCompositionToCanvas(
   } else if (layout === 'modern-editorial') {
     canvasWidth = 1200;
     canvasHeight = 1800;
+  } else if (layout === 'film-roll') {
+    canvasWidth = 1600;
+    canvasHeight = photoCount <= 2 ? 980 : 1180;
+  } else if (layout === 'journal-page') {
+    canvasWidth = 1200;
+    canvasHeight = 1600;
+  } else if (layout === 'ribbon-frame') {
+    canvasWidth = 1100;
+    canvasHeight = 1500;
+  } else if (layout === 'album-spread') {
+    canvasWidth = 1600;
+    canvasHeight = 1200;
   }
 
   canvas.width = canvasWidth;
@@ -228,15 +253,15 @@ export async function renderCompositionToCanvas(
     const photoW = canvasWidth - padX * 2;
     const photoH = (availableH - gap * (photoCount - 1)) / photoCount;
 
-    // Header Logo/Title
-    ctx.fillStyle = frameConfig.backgroundColor === '#18181B' ? '#F4F4F5' : '#1F1D1D';
-    ctx.font = '800 34px "Space Grotesk", sans-serif';
+    // Header: page name, then Kept
+    ctx.fillStyle = '#2A2422';
+    ctx.font = '600 28px "Fraunces", Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText(frameConfig.title.toUpperCase(), canvasWidth / 2, 75);
+    ctx.fillText(frameConfig.subtitle, canvasWidth / 2, 75);
 
-    ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = frameConfig.backgroundColor === '#18181B' ? '#A1A1AA' : '#6B7280';
-    ctx.fillText(frameConfig.subtitle, canvasWidth / 2, 108);
+    ctx.font = '500 18px "Nunito Sans", sans-serif';
+    ctx.fillStyle = '#6F6560';
+    ctx.fillText(frameConfig.title, canvasWidth / 2, 108);
 
     // Photos
     loadedImages.forEach(({ photo, img }, index) => {
@@ -257,16 +282,12 @@ export async function renderCompositionToCanvas(
       );
     });
 
-    // Footer Branding & Date
+    // Footer date only, so the page name is printed once
     const footerY = canvasHeight - footerH + 60;
-    ctx.fillStyle = frameConfig.backgroundColor === '#18181B' ? '#E4E4E7' : '#1F1D1D';
-    ctx.font = 'bold 24px "Caveat", cursive';
-    ctx.fillText(`${frameConfig.title} — Core Memories ✨`, canvasWidth / 2, footerY);
-
     if (frameConfig.showDateStamp) {
-      ctx.font = frameConfig.dateStampFont === 'retro' ? 'bold 26px "VT323", monospace' : '18px "Plus Jakarta Sans", sans-serif';
-      ctx.fillStyle = frameConfig.dateStampColor || '#F59E0B';
-      ctx.fillText(frameConfig.dateStampText, canvasWidth / 2, footerY + 45);
+      ctx.font = '600 22px "Caveat", cursive';
+      ctx.fillStyle = frameConfig.dateStampColor || '#C97B74';
+      ctx.fillText(frameConfig.dateStampText, canvasWidth / 2, footerY);
     }
   } else if (layout === 'six-shot-strip' || layout === 'minimal-grid') {
     // 2-column or 3-column clean grid
@@ -280,15 +301,15 @@ export async function renderCompositionToCanvas(
     const cellW = (canvasWidth - pad * 2 - gap * (cols - 1)) / cols;
     const cellH = (canvasHeight - topBar - bottomBar - gap * (rows - 1)) / rows;
 
-    // Header Title
-    ctx.fillStyle = frameConfig.backgroundColor === '#18181B' ? '#FFFFFF' : '#18181B';
-    ctx.font = '800 36px "Space Grotesk", sans-serif';
+    // Header: page name, then Kept
+    ctx.fillStyle = '#2A2422';
+    ctx.font = '600 32px "Fraunces", Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText(frameConfig.title.toUpperCase(), canvasWidth / 2, 72);
+    ctx.fillText(frameConfig.subtitle, canvasWidth / 2, 72);
 
-    ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = frameConfig.backgroundColor === '#18181B' ? '#9CA3AF' : '#4B5563';
-    ctx.fillText(frameConfig.subtitle, canvasWidth / 2, 104);
+    ctx.font = '500 18px "Nunito Sans", sans-serif';
+    ctx.fillStyle = '#6F6560';
+    ctx.fillText(frameConfig.title, canvasWidth / 2, 104);
 
     loadedImages.forEach(({ photo, img }, idx) => {
       const col = idx % cols;
@@ -310,12 +331,16 @@ export async function renderCompositionToCanvas(
       );
     });
 
-    // Bottom Date
-    if (frameConfig.showDateStamp) {
-      ctx.fillStyle = frameConfig.dateStampColor || '#E11D48';
-      ctx.font = frameConfig.dateStampFont === 'retro' ? 'bold 28px "VT323", monospace' : '20px "Plus Jakarta Sans", sans-serif';
+    // Bottom Date & Series
+    if (frameConfig.showDateStamp || frameConfig.seriesLabel) {
+      const stampParts = [
+        frameConfig.seriesLabel ? frameConfig.seriesLabel.toUpperCase() : '',
+        frameConfig.showDateStamp ? frameConfig.dateStampText : '',
+      ].filter(Boolean);
+      ctx.fillStyle = frameConfig.dateStampColor || '#C97B74';
+      ctx.font = '600 22px "Caveat", cursive';
       ctx.textAlign = 'center';
-      ctx.fillText(frameConfig.dateStampText, canvasWidth / 2, canvasHeight - 55);
+      ctx.fillText(stampParts.join('  •  '), canvasWidth / 2, canvasHeight - 55);
     }
   } else if (layout === 'contact-sheet') {
     // Retro film contact sheet: black borders, sprocket dots & frame labels
@@ -324,7 +349,7 @@ export async function renderCompositionToCanvas(
 
     // Film header
     ctx.fillStyle = '#F59E0B';
-    ctx.font = 'bold 26px "Space Grotesk", sans-serif';
+    ctx.font = 'bold 26px "Nunito Sans", sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(`KODAK SAFETY FILM 400 • ${frameConfig.title.toUpperCase()}`, 60, 60);
 
@@ -371,10 +396,10 @@ export async function renderCompositionToCanvas(
     // Tilted instant cards with washi tape & handwritten stickers
     const isScrapbook = layout === 'scrapbook';
     const topY = 120;
-    ctx.fillStyle = frameConfig.backgroundColor === '#18181B' ? '#F4F4F5' : '#1F1D1D';
-    ctx.font = '800 36px "Space Grotesk", sans-serif';
+    ctx.fillStyle = '#2A2422';
+    ctx.font = '600 30px "Fraunces", Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText(frameConfig.title.toUpperCase(), canvasWidth / 2, 70);
+    ctx.fillText(frameConfig.subtitle, canvasWidth / 2, 70);
 
     const tilts = [-4, 3.5, -2.5, 4, -3, 2];
     const tapeColors = ['rgba(254, 240, 138, 0.8)', 'rgba(251, 207, 232, 0.8)', 'rgba(233, 213, 255, 0.8)', 'rgba(167, 243, 208, 0.8)'];
@@ -429,12 +454,10 @@ export async function renderCompositionToCanvas(
         1
       );
 
-      // Polaroid bottom caption
-      ctx.fillStyle = '#27272A';
-      ctx.font = 'bold 22px "Caveat", cursive';
+      // Polaroid bottom stays quiet so the page title is printed once.
+      ctx.fillStyle = '#6F6560';
+      ctx.font = '600 18px "Nunito Sans", sans-serif';
       ctx.textAlign = 'center';
-      const captionsList = ['Core Memory #', 'Strike a Pose #', 'Certified Chaos #', 'Main Character #', 'Besties #', 'Sweet Times #'];
-      ctx.fillText(`${captionsList[idx % captionsList.length]}${idx + 1}`, 0, cardH / 2 - 24);
 
       // Washi tape on corners if scrapbook
       if (isScrapbook) {
@@ -444,11 +467,266 @@ export async function renderCompositionToCanvas(
       ctx.restore();
     });
 
-    // Bottom signature
-    ctx.font = 'bold 24px "Caveat", cursive';
-    ctx.fillStyle = frameConfig.backgroundColor === '#18181B' ? '#E4E4E7' : '#1F1D1D';
+    ctx.font = '500 16px "Nunito Sans", sans-serif';
+    ctx.fillStyle = '#6F6560';
     ctx.textAlign = 'center';
-    ctx.fillText(frameConfig.subtitle, canvasWidth / 2, canvasHeight - 45);
+    ctx.fillText(frameConfig.title, canvasWidth / 2, canvasHeight - 50);
+    if (frameConfig.showDateStamp) {
+      ctx.fillStyle = frameConfig.dateStampColor || '#C97B74';
+      ctx.font = '600 22px "Caveat", cursive';
+      ctx.fillText(frameConfig.dateStampText, canvasWidth / 2, canvasHeight - 22);
+    }
+  } else if (layout === 'film-roll') {
+    // Realistic 35mm film: dark rebate, sprocket holes, frame numbers
+    ctx.fillStyle = '#14110F';
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+    const sprocket = (y: number) => {
+      ctx.fillStyle = '#E8DCC8';
+      for (let x = 28; x < canvasWidth - 20; x += 52) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, 22, 16, 3);
+        ctx.fill();
+      }
+    };
+    sprocket(22);
+    sprocket(canvasHeight - 38);
+
+    ctx.fillStyle = '#F59E0B';
+    ctx.font = 'bold 22px "VT323", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`KODAK 400  ·  ${frameConfig.title.toUpperCase()}`, 36, 78);
+    ctx.textAlign = 'right';
+    ctx.fillText(frameConfig.showDateStamp ? frameConfig.dateStampText : '', canvasWidth - 36, 78);
+
+    const cols = photoCount <= 4 ? Math.max(1, photoCount) : 3;
+    const rows = Math.ceil(photoCount / cols);
+    const padX = 48;
+    const topY = 108;
+    const gap = 22;
+    const cellW = (canvasWidth - padX * 2 - gap * (cols - 1)) / cols;
+    const cellH = (canvasHeight - topY - 120 - gap * (rows - 1)) / rows;
+
+    loadedImages.forEach(({ photo, img }, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const px = padX + col * (cellW + gap);
+      const py = topY + row * (cellH + gap);
+      ctx.fillStyle = '#F59E0B';
+      ctx.font = '18px "VT323", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${String(idx + 1).padStart(2, '0')}A`, px, py - 8);
+
+      renderFilteredPhotoToCanvas(ctx, img, px, py, cellW, cellH, photo, 2, '#2A2420', 2);
+    });
+
+    ctx.fillStyle = '#F59E0B';
+    ctx.font = '20px "VT323", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(frameConfig.subtitle, canvasWidth / 2, canvasHeight - 62);
+  } else if (layout === 'journal-page') {
+    // Diary page: lined paper, tape, handwritten title
+    ctx.fillStyle = frameConfig.backgroundColor || '#FBF6EE';
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    drawPaperTexture(ctx, canvasWidth, canvasHeight, 'cream-grain');
+
+    ctx.strokeStyle = 'rgba(180, 140, 120, 0.18)';
+    ctx.lineWidth = 2;
+    for (let y = 180; y < canvasHeight - 80; y += 42) {
+      ctx.beginPath();
+      ctx.moveTo(90, y);
+      ctx.lineTo(canvasWidth - 70, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(196, 92, 106, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(78, 70);
+    ctx.lineTo(78, canvasHeight - 50);
+    ctx.stroke();
+
+    ctx.fillStyle = '#2A2422';
+    ctx.font = '600 42px "Fraunces", Georgia, serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(frameConfig.subtitle, 110, 110);
+    ctx.font = '500 20px "Nunito Sans", sans-serif';
+    ctx.fillStyle = '#6F6560';
+    ctx.fillText(frameConfig.title, 110, 148);
+
+    const cols = photoCount === 1 ? 1 : 2;
+    const rows = Math.ceil(photoCount / cols);
+    const padX = 120;
+    const topY = 190;
+    const gap = 36;
+    const noteReserve = frameConfig.note ? 220 : 140;
+    const cellW = (canvasWidth - padX * 2 - gap * (cols - 1)) / cols;
+    const cellH = Math.min(420, (canvasHeight - topY - noteReserve - gap * (rows - 1)) / rows);
+
+    loadedImages.forEach(({ photo, img }, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const px = padX + col * (cellW + gap);
+      const py = topY + row * (cellH + gap);
+      const tilt = idx % 2 === 0 ? -1.4 : 1.6;
+
+      ctx.save();
+      ctx.translate(px + cellW / 2, py + cellH / 2);
+      ctx.rotate((tilt * Math.PI) / 180);
+      ctx.shadowColor = 'rgba(40, 24, 20, 0.16)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 8;
+      ctx.fillStyle = '#FFFcf8';
+      ctx.fillRect(-cellW / 2 - 10, -cellH / 2 - 10, cellW + 20, cellH + 20);
+      ctx.shadowColor = 'transparent';
+      renderFilteredPhotoToCanvas(ctx, img, -cellW / 2, -cellH / 2, cellW, cellH, photo, 4, '#E8D9CC', 1);
+      drawWashiTape(ctx, 0, -cellH / 2 - 4, 78, 22, idx % 2 === 0 ? -8 : 7, 'rgba(231, 200, 196, 0.88)');
+      ctx.restore();
+    });
+
+    if (frameConfig.note) {
+      ctx.fillStyle = '#2A2422';
+      ctx.font = '600 32px "Caveat", cursive';
+      ctx.textAlign = 'left';
+      const note = frameConfig.note.trim();
+      const maxWidth = canvasWidth - 200;
+      const words = note.split(/\s+/);
+      const lines: string[] = [];
+      let current = '';
+      words.forEach((word) => {
+        const next = current ? `${current} ${word}` : word;
+        if (ctx.measureText(next).width > maxWidth && current) {
+          lines.push(current);
+          current = word;
+        } else {
+          current = next;
+        }
+      });
+      if (current) lines.push(current);
+      lines.slice(0, 3).forEach((line, idx) => {
+        ctx.fillText(line, 110, canvasHeight - 168 + idx * 36);
+      });
+    }
+
+    if (frameConfig.showDateStamp) {
+      ctx.fillStyle = frameConfig.dateStampColor || '#C97B74';
+      ctx.font = '600 28px "Caveat", cursive';
+      ctx.textAlign = 'right';
+      ctx.fillText(frameConfig.dateStampText, canvasWidth - 80, canvasHeight - 56);
+    }
+  } else if (layout === 'ribbon-frame') {
+    ctx.fillStyle = frameConfig.backgroundColor || '#FFF1F2';
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    drawPaperTexture(ctx, canvasWidth, canvasHeight, frameConfig.paperTexture || 'lace');
+
+    // Satin ribbon across the top
+    ctx.fillStyle = '#F9A8D4';
+    ctx.fillRect(0, 54, canvasWidth, 46);
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.moveTo(canvasWidth / 2 - 28, 54);
+    ctx.lineTo(canvasWidth / 2, 100);
+    ctx.lineTo(canvasWidth / 2 + 28, 54);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(canvasWidth / 2 - 28, 100);
+    ctx.lineTo(canvasWidth / 2, 54);
+    ctx.lineTo(canvasWidth / 2 + 28, 100);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#9F1239';
+    ctx.font = 'italic 40px "Fraunces", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(frameConfig.title, canvasWidth / 2, 168);
+    ctx.font = '500 20px "Nunito Sans", sans-serif';
+    ctx.fillStyle = '#9D174D';
+    ctx.fillText(frameConfig.subtitle, canvasWidth / 2, 204);
+
+    const cols = photoCount === 1 ? 1 : 2;
+    const rows = Math.ceil(photoCount / cols);
+    const pad = 90;
+    const topY = 240;
+    const gap = 28;
+    const cellW = (canvasWidth - pad * 2 - gap * (cols - 1)) / cols;
+    const cellH = (canvasHeight - topY - 130 - gap * (rows - 1)) / rows;
+
+    loadedImages.forEach(({ photo, img }, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const px = pad + col * (cellW + gap);
+      const py = topY + row * (cellH + gap);
+      ctx.save();
+      ctx.shadowColor = 'rgba(159, 18, 57, 0.12)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 8;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.roundRect(px - 10, py - 10, cellW + 20, cellH + 20, 18);
+      ctx.fill();
+      ctx.restore();
+      renderFilteredPhotoToCanvas(ctx, img, px, py, cellW, cellH, photo, 14, '#FBCFE8', 2);
+    });
+
+    ctx.fillStyle = '#BE185D';
+    ctx.font = 'bold 28px "Caveat", cursive';
+    ctx.textAlign = 'center';
+    ctx.fillText('kept with love ♡', canvasWidth / 2, canvasHeight - 58);
+  } else if (layout === 'album-spread') {
+    // Open photo album: two pages, cream gutter, small captions
+    ctx.fillStyle = '#EFE6DA';
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    ctx.fillStyle = '#FBF7F1';
+    ctx.fillRect(28, 28, canvasWidth / 2 - 40, canvasHeight - 56);
+    ctx.fillRect(canvasWidth / 2 + 12, 28, canvasWidth / 2 - 40, canvasHeight - 56);
+
+    const gutter = ctx.createLinearGradient(canvasWidth / 2 - 18, 0, canvasWidth / 2 + 18, 0);
+    gutter.addColorStop(0, 'rgba(80, 50, 40, 0.08)');
+    gutter.addColorStop(0.5, 'rgba(80, 50, 40, 0.22)');
+    gutter.addColorStop(1, 'rgba(80, 50, 40, 0.08)');
+    ctx.fillStyle = gutter;
+    ctx.fillRect(canvasWidth / 2 - 18, 28, 36, canvasHeight - 56);
+
+    ctx.fillStyle = '#2A2422';
+    ctx.font = '600 34px "Fraunces", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(frameConfig.subtitle, canvasWidth / 2, 78);
+    ctx.font = '500 18px "Nunito Sans", sans-serif';
+    ctx.fillStyle = '#6F6560';
+    ctx.fillText(frameConfig.title, canvasWidth / 2, 108);
+
+    const leftCount = Math.ceil(photoCount / 2);
+    loadedImages.forEach(({ photo, img }, idx) => {
+      const onLeft = idx < leftCount;
+      const local = onLeft ? idx : idx - leftCount;
+      const pageCount = onLeft ? leftCount : photoCount - leftCount;
+      const pageX = onLeft ? 70 : canvasWidth / 2 + 54;
+      const pageW = canvasWidth / 2 - 130;
+      const topY = 140;
+      const gap = 22;
+      const cellH = (canvasHeight - topY - 90 - gap * (pageCount - 1)) / Math.max(1, pageCount);
+      const py = topY + local * (cellH + gap);
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(40, 24, 20, 0.14)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 6;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(pageX - 8, py - 8, pageW + 16, cellH + 16);
+      ctx.restore();
+      renderFilteredPhotoToCanvas(ctx, img, pageX, py, pageW, cellH - 28, photo, 4, '#E8D9CC', 1);
+      ctx.fillStyle = '#6F6560';
+      ctx.font = '500 16px "Nunito Sans", sans-serif';
+      ctx.textAlign = 'center';
+    });
+
+    if (frameConfig.showDateStamp) {
+      ctx.fillStyle = frameConfig.dateStampColor || '#C97B74';
+      ctx.font = '600 22px "Caveat", cursive';
+      ctx.textAlign = 'center';
+      ctx.fillText(frameConfig.dateStampText, canvasWidth / 2, canvasHeight - 42);
+    }
+  } else if (isMemoryLayout(layout)) {
+    renderMemoryLayout(ctx, canvasWidth, canvasHeight, loadedImages, frameConfig, renderFilteredPhotoToCanvas);
   } else {
     // y2k-collage or modern-editorial
     const pad = photoCount === 1 ? 120 : 80;
@@ -461,11 +739,11 @@ export async function renderCompositionToCanvas(
 
     // Title
     ctx.fillStyle = frameConfig.backgroundColor === '#18181B' ? '#FFFFFF' : '#18181B';
-    ctx.font = layout === 'y2k-collage' ? '800 42px "Space Grotesk", sans-serif' : 'italic 38px "Fraunces", Georgia, serif';
+    ctx.font = layout === 'y2k-collage' ? '800 42px "Nunito Sans", sans-serif' : 'italic 38px "Fraunces", Georgia, serif';
     ctx.textAlign = 'center';
     ctx.fillText(frameConfig.title, canvasWidth / 2, 85);
 
-    ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '500 18px "Nunito Sans", sans-serif';
     ctx.fillStyle = frameConfig.backgroundColor === '#18181B' ? '#A1A1AA' : '#6B7280';
     ctx.fillText(frameConfig.subtitle, canvasWidth / 2, 120);
 
@@ -489,11 +767,15 @@ export async function renderCompositionToCanvas(
       );
     });
 
-    if (frameConfig.showDateStamp) {
+    if (frameConfig.showDateStamp || frameConfig.seriesLabel) {
+      const stampParts = [
+        frameConfig.seriesLabel ? frameConfig.seriesLabel.toUpperCase() : '',
+        frameConfig.showDateStamp ? frameConfig.dateStampText : '',
+      ].filter(Boolean);
       ctx.fillStyle = frameConfig.dateStampColor || '#E11D48';
       ctx.font = '22px "VT323", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(frameConfig.dateStampText, canvasWidth / 2, canvasHeight - 50);
+      ctx.fillText(stampParts.join('  •  '), canvasWidth / 2, canvasHeight - 50);
     }
   }
 
@@ -573,7 +855,7 @@ export async function renderCompositionToCanvas(
 }
 
 // Render individual filtered photo with borders and overlays
-function renderFilteredPhotoToCanvas(
+export function renderFilteredPhotoToCanvas(
   targetCtx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   x: number,
@@ -591,6 +873,8 @@ function renderFilteredPhotoToCanvas(
   offscreen.height = h;
   const offCtx = offscreen.getContext('2d');
   if (!offCtx) return;
+  offCtx.imageSmoothingEnabled = true;
+  offCtx.imageSmoothingQuality = 'high';
 
   const filterDef = getFilter(photo.filterId);
   const filterString = filterDef.cssFilter(photo.filterIntensity ?? 80);
@@ -601,7 +885,7 @@ function renderFilteredPhotoToCanvas(
   }
 
   // Draw image cover into offscreen
-  drawImageCover(offCtx, img, 0, 0, w, h, 0);
+  drawImageCover(offCtx, img, 0, 0, w, h, 0, photo.crop);
 
   // Reset filter for subsequent overlay passes
   offCtx.filter = 'none';
@@ -677,16 +961,23 @@ export async function renderStoryCardCanvas(
   const ctx = story.getContext('2d');
   if (!ctx) return stripCanvas;
 
-  // Soft pastel gradient backdrop
-  const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
-  grad.addColorStop(0, '#FFF1F2');
-  grad.addColorStop(0.5, '#FDFBF7');
-  grad.addColorStop(1, '#F3E8FF');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1080, 1920);
-
-  // Subtle decorative dots
-  drawPaperTexture(ctx, 1080, 1920, 'cream-grain');
+  if (photos[0]) {
+    const backdrop = await loadImage(photos[0].filteredDataUrl || photos[0].originalDataUrl);
+    ctx.save();
+    ctx.filter = 'blur(28px)';
+    drawImageCover(ctx, backdrop, -40, -40, 1160, 2000, 0, photos[0].crop);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(253, 251, 247, 0.42)';
+    ctx.fillRect(0, 0, 1080, 1920);
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
+    grad.addColorStop(0, '#FFF1F2');
+    grad.addColorStop(0.5, '#FDFBF7');
+    grad.addColorStop(1, '#F3E8FF');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1080, 1920);
+    drawPaperTexture(ctx, 1080, 1920, 'cream-grain');
+  }
 
   // Fit strip cleanly inside 1080x1920 with generous breathing room
   const maxW = 860;
@@ -708,7 +999,7 @@ export async function renderStoryCardCanvas(
   ctx.fillStyle = 'rgba(31, 29, 29, 0.55)';
   ctx.font = '700 26px "Caveat", cursive';
   ctx.textAlign = 'center';
-  ctx.fillText('made in my little booth · click & keep ♡', 540, 1850);
+  ctx.fillText('kept on this device', 540, 1850);
 
   return story;
 }

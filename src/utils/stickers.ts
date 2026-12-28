@@ -31,7 +31,7 @@ export const CUSTOM_STICKERS: StickerDefinition[] = [
   { id: 'stamp-core', label: 'core memory', category: 'stamps', svgType: 'stamp-core' },
   { id: 'stamp-unserious', label: 'unserious ✌️', category: 'stamps', svgType: 'stamp-unserious' },
   { id: 'stamp-main', label: 'main character', category: 'stamps', svgType: 'stamp-main' },
-  { id: 'stamp-keep', label: 'click & keep', category: 'stamps', svgType: 'stamp-keep' },
+  { id: 'stamp-keep', label: 'kept', category: 'stamps', svgType: 'stamp-keep' },
 ];
 
 export const EMOJI_STICKERS: string[] = [
@@ -369,7 +369,7 @@ export function drawCustomStickerOnCanvas(
         'stamp-core': { text: 'core memory ✨', bg: '#FEF08A', fg: '#1F1D1D' },
         'stamp-unserious': { text: 'unserious ✌️', bg: '#FED7AA', fg: '#1F1D1D' },
         'stamp-main': { text: 'main character', bg: '#1F1D1D', fg: '#FEF08A' },
-        'stamp-keep': { text: 'click & keep', bg: '#FFFFFF', fg: '#1F1D1D' },
+        'stamp-keep': { text: 'kept', bg: '#FFFFFF', fg: '#1F1D1D' },
       };
       const cfg = stampMap[svgType] || { text: 'cute ✨', bg: '#FBCFE8', fg: '#1F1D1D' };
       ctx.font = '700 18px "Caveat", cursive';

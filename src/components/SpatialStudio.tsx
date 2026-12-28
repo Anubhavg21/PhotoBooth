@@ -1,50 +1,51 @@
-import React, { useState, useRef, useMemo } from 'react';
-import {
-  Video,
-  Download,
-  RotateCcw,
-  BookmarkPlus,
-  Heart,
-  Play,
-  Pause,
-  Sparkles,
-  Box,
-  Film,
-} from 'lucide-react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
+import { Download, Play, Pause } from 'lucide-react';
 import { CapturedPhoto, BrandingConfig } from '../types';
-import { SpatialStage3D, SpatialMode, SpatialShader } from './SpatialStage3D';
+import { SpatialStage3D, SpatialMode } from './SpatialStage3D';
 import { recordCanvasLoop } from '../utils/videoRecorder';
-import { exportLivingStripVideo } from '../utils/livingStrip';
-import { saveKeep } from '../utils/keeps';
-import { softMemoryTitle } from '../utils/memoryTitle';
-import { isIOS, saveOrDownloadImage, triggerBlobDownload } from '../utils/downloadHelper';
+import { AlbumFullError, saveKeep } from '../utils/keeps';
+import { printedDate } from '../utils/memoryTitle';
+import { CURATED_LOOKS, getFilter } from '../utils/filters';
+import { renderPhotoPreview } from '../utils/canvasExport';
+import { isIOS, saveOrDownloadImage, triggerBlobDownload, canvasToBlob } from '../utils/downloadHelper';
 import { SaveToPhotosModal } from './SaveToPhotosModal';
+import { renderStoryFromImage, shareCaption } from '../utils/shareKit';
 
 interface SpatialStudioProps {
   photos: CapturedPhoto[];
-  branding: BrandingConfig;
-  onRetake: () => void;
-  onOpenClassicStrip: () => void;
+  branding?: BrandingConfig;
   onOpenKeeps: () => void;
+}
+
+function snapshotOnCream(canvas: HTMLCanvasElement, mime: 'image/png' | 'image/jpeg' = 'image/png', quality = 0.92): string {
+  const out = document.createElement('canvas');
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return canvas.toDataURL(mime, quality);
+  ctx.fillStyle = '#F6F1EA';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, 0, 0);
+  return out.toDataURL(mime, quality);
 }
 
 export const SpatialStudio: React.FC<SpatialStudioProps> = ({
   photos,
   branding,
-  onRetake,
-  onOpenClassicStrip,
   onOpenKeeps,
 }) => {
-  const [mode, setMode] = useState<SpatialMode>(photos.length >= 3 ? 'cube' : 'orbit');
-  const [shader, setShader] = useState<SpatialShader>('holo');
+  const productName = branding?.productName || 'Kept';
+  const [mode, setMode] = useState<SpatialMode>(photos.length >= 3 ? 'cube' : 'card');
+  const [lookId, setLookId] = useState(photos[0]?.filterId || 'porcelain');
   const [autoSpin, setAutoSpin] = useState<boolean>(true);
   const [featuredIndex, setFeaturedIndex] = useState<number>(0);
   const [selectedIndices, setSelectedIndices] = useState<number[]>(() =>
     photos.slice(0, 4).map((_, i) => i)
   );
 
-  const [memoryTitle, setMemoryTitle] = useState<string>(() => softMemoryTitle());
+  const [memoryTitle, setMemoryTitle] = useState<string>('');
   const [savedToKeeps, setSavedToKeeps] = useState<boolean>(false);
+  const [lookedUrls, setLookedUrls] = useState<string[]>([]);
 
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [recordProgress, setRecordProgress] = useState<number>(0);
@@ -54,7 +55,7 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
 
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [modalImageUrl, setModalImageUrl] = useState<string | null>(null);
-  const [modalFilename, setModalFilename] = useState('click-and-keep-3d.png');
+  const [modalFilename, setModalFilename] = useState('kept-spin.png');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -64,16 +65,26 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
     return valid.length > 0 ? valid.map((i) => photos[i]) : photos.slice(0, 4);
   }, [photos, selectedIndices]);
 
-  // Order photos so the selected photo is first (front face / main card)
   const orderedImageUrls = useMemo(() => {
-    if (pickedPhotos.length === 0) return [];
-    const safeIdx = featuredIndex % pickedPhotos.length;
-    const reordered = [
-      ...pickedPhotos.slice(safeIdx),
-      ...pickedPhotos.slice(0, safeIdx),
-    ];
-    return reordered.map((p) => p.originalDataUrl);
-  }, [pickedPhotos, featuredIndex]);
+    const source = lookedUrls.length === pickedPhotos.length ? lookedUrls : pickedPhotos.map((p) => p.originalDataUrl);
+    if (source.length === 0) return [];
+    const safeIdx = featuredIndex % source.length;
+    return [...source.slice(safeIdx), ...source.slice(0, safeIdx)];
+  }, [pickedPhotos, featuredIndex, lookedUrls]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      pickedPhotos.map((photo) =>
+        renderPhotoPreview({ ...photo, filterId: lookId, filterIntensity: 85 }, 720, 900)
+      )
+    ).then((urls) => {
+      if (!cancelled) setLookedUrls(urls);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pickedPhotos, lookId]);
 
   const togglePickIndex = (idx: number) => {
     setSelectedIndices((prev) => {
@@ -104,32 +115,11 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
       const result = await recordCanvasLoop(canvas, 4000, (pct) => setRecordProgress(pct));
       setRecordedVideoUrl(result.url);
       setRecordedExt(result.extension);
-      triggerBlobDownload(result.blob, `spatial-3d-${Date.now()}.${result.extension}`);
-      showNotice(`4s 3D motion loop ready (.${result.extension}) 🎬`);
+      triggerBlobDownload(result.blob, `kept-spin-${Date.now()}.${result.extension}`);
+      showNotice('The 4-second spin is ready.');
     } catch (err) {
       console.error(err);
-      showNotice('3D video recording is not supported in this browser — try HD Snapshot!');
-    } finally {
-      setIsRecording(false);
-      setRecordProgress(0);
-    }
-  };
-
-  const handleLivingStrip = async () => {
-    if (isRecording || pickedPhotos.length === 0) return;
-    setIsRecording(true);
-    setRecordProgress(0);
-    try {
-      const result = await exportLivingStripVideo(pickedPhotos, memoryTitle, (pct) =>
-        setRecordProgress(pct)
-      );
-      setRecordedVideoUrl(result.url);
-      setRecordedExt(result.extension);
-      triggerBlobDownload(result.blob, `living-strip-${Date.now()}.${result.extension}`);
-      showNotice(`Living 4-Cut video ready (.${result.extension}) 🎞️`);
-    } catch (err) {
-      console.error(err);
-      showNotice('Living Strip video is not supported in this browser.');
+      showNotice('This browser cannot keep the spinning video. Download a photo instead.');
     } finally {
       setIsRecording(false);
       setRecordProgress(0);
@@ -140,17 +130,17 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const dataUrl = canvas.toDataURL('image/png');
+    const dataUrl = snapshotOnCream(canvas, 'image/png');
     const res = await fetch(dataUrl);
     const blob = await res.blob();
-    const filename = `click-and-keep-3d-${Date.now()}.png`;
+    const filename = `kept-spin-${Date.now()}.png`;
 
     const out = await saveOrDownloadImage({
       blob,
       dataUrl,
       filename,
-      title: branding.productName,
-      text: `${memoryTitle} · 3D Spatial Memory`,
+      title: productName,
+      text: `${memoryTitle} · Kept`,
       onOpenFallbackModal: (url, fn) => {
         setModalImageUrl(url);
         setModalFilename(fn);
@@ -159,68 +149,87 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
     });
 
     if (out.success && out.action !== 'modal') {
-      showNotice(isIOS() ? '3D Snapshot saved to Photos ✨' : '3D Snapshot downloaded ✨');
+      showNotice(isIOS() ? 'Saved to Photos.' : 'Downloaded.');
+    }
+  };
+
+  const handleStoryStill = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const snapshot = snapshotOnCream(canvas, 'image/jpeg', 0.92);
+    const story = await renderStoryFromImage(snapshot, {
+      title: memoryTitle.trim() || 'Kept',
+      productName: productName,
+    });
+    const dataUrl = story.toDataURL('image/jpeg', 0.92);
+    const blob = await canvasToBlob(story, 'image/jpeg', 0.92);
+    const out = await saveOrDownloadImage({
+      blob,
+      dataUrl,
+      filename: `kept-3d-story-${Date.now()}.jpg`,
+      title: productName,
+      text: shareCaption(memoryTitle, 'story', productName),
+      onOpenFallbackModal: (url, fn) => {
+        setModalImageUrl(url);
+        setModalFilename(fn);
+        setSaveModalOpen(true);
+      },
+    });
+    if (out.success && out.action !== 'modal') {
+      showNotice(isIOS() ? 'Story saved.' : 'Story downloaded.');
     }
   };
 
   const handleSaveKeep = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-    await saveKeep({
-      memoryTitle: memoryTitle.trim() || softMemoryTitle(),
-      lookName: `3D ${mode.toUpperCase()} · ${shader}`,
-      imageDataUrl: dataUrl,
-      mood: '🧊',
-    });
-    setSavedToKeeps(true);
-    showNotice('Saved to your 3D Keeps vault');
+    if (!memoryTitle.trim()) {
+      showNotice('Name this page before keeping it.');
+      return;
+    }
+    const dataUrl = snapshotOnCream(canvas, 'image/jpeg', 0.9);
+    try {
+      await saveKeep({
+        memoryTitle: memoryTitle.trim(),
+        lookName: `${getFilter(lookId).name} · 3D view`,
+        imageDataUrl: dataUrl,
+        lookId,
+        photos: pickedPhotos.map((photo) => ({
+          ...photo,
+          filterId: lookId,
+          filterIntensity: 85,
+          motionFrames: undefined,
+        })),
+      });
+      setSavedToKeeps(true);
+      showNotice('Kept in your album.');
+    } catch (error) {
+      showNotice(error instanceof AlbumFullError ? error.message : 'Could not keep this page.');
+    }
   };
 
+  const displayChoices = [
+    { id: 'card' as SpatialMode, label: 'Floating photo' },
+    { id: 'cube' as SpatialMode, label: 'Photo cube' },
+    { id: 'orbit' as SpatialMode, label: 'Orbit' },
+  ];
+
   return (
-    <div className="max-w-6xl mx-auto px-4 py-5 sm:py-7 flex flex-col gap-6 text-[#FAFAFA]">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 glass-panel p-4 sm:p-5 rounded-2xl">
+    <div className="max-w-6xl mx-auto px-4 py-5 sm:py-7 flex flex-col gap-5 text-[#2A2422]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-black text-white font-display">3D Spatial Studio</h2>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-400/15 text-purple-300 border border-purple-400/30">
-              INTERACTIVE WEBGL
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-            Drag to rotate your memory in 3D, switch shaders, or export a 4-second 3D motion loop.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onOpenClassicStrip}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl glass-pill text-zinc-200 hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            <Film className="w-3.5 h-3.5 text-cyan-300" />
-            <span>2D Strip Maker</span>
-          </button>
-
-          <button
-            onClick={onRetake}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl glass-pill text-zinc-200 hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Retake</span>
-          </button>
+          <h1 className="font-serif text-3xl text-[#2A2422]">See in 3D</h1>
+          <p className="text-sm text-[#6F6560] mt-1">Drag to turn the photos. You can keep a still in the album.</p>
         </div>
       </div>
 
-      {/* Main 3D Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Interactive 3D Stage (7 cols) */}
         <div className="lg:col-span-7 flex flex-col gap-3">
-          <div className="relative w-full aspect-[4/3] rounded-3xl glass-panel overflow-hidden shadow-[0_25px_70px_rgba(0,0,0,0.75)]">
+          <div className="relative w-full aspect-[4/3] max-h-[42vh] sm:max-h-none rounded-[14px] overflow-hidden border border-[#2A2422]/10 shadow-paper bg-[#EFE6DC]">
             <SpatialStage3D
               imageUrls={orderedImageUrls}
               mode={mode}
-              shader={shader}
+              shader="natural"
               autoSpin={autoSpin}
               interactive={true}
               onCanvasReady={(c) => {
@@ -228,34 +237,30 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
               }}
             />
 
-            <div className="pointer-events-none absolute top-3.5 left-4 px-2.5 py-1 rounded-full bg-black/55 border border-white/10 text-[10px] font-mono text-zinc-300">
-              DRAG TO SPIN · 100% ON-DEVICE
+            <div className="pointer-events-none absolute top-3.5 left-4 px-2.5 py-1 rounded-full bg-[#FFFCF8]/90 border border-[#2A2422]/10 text-[11px] text-[#6F6560]">
+              Drag to spin
             </div>
 
             <button
               onClick={() => setAutoSpin((s) => !s)}
-              className="absolute top-3.5 right-3.5 px-3 py-1.5 rounded-full bg-black/60 hover:bg-black/80 border border-white/15 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer"
+              className="absolute top-3.5 right-3.5 px-3 py-1.5 rounded-full bg-[#FFFCF8] border border-[#2A2422]/10 text-xs font-semibold text-[#2A2422] flex items-center gap-1.5 cursor-pointer"
             >
-              {autoSpin ? <Pause className="w-3.5 h-3.5 text-cyan-300" /> : <Play className="w-3.5 h-3.5 text-cyan-300" />}
+              {autoSpin ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               <span>{autoSpin ? 'Spinning' : 'Paused'}</span>
             </button>
 
             {isRecording && (
-              <div className="absolute bottom-4 inset-x-4 bg-black/80 backdrop-blur-md border border-cyan-400/40 rounded-2xl p-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs font-bold text-cyan-300">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-                  <span>Recording 4s 3D Motion Loop...</span>
-                </div>
-                <span className="font-mono text-xs font-bold text-white">{recordProgress}%</span>
+              <div className="absolute bottom-4 inset-x-4 bg-[#FFFCF8] border border-[#2A2422]/10 rounded-[12px] p-3 flex items-center justify-between gap-3">
+                <p className="text-sm text-[#2A2422]">Saving a 4-second spin…</p>
+                <span className="text-xs text-[#6F6560]">{recordProgress}%</span>
               </div>
             )}
           </div>
 
-          {/* Photo Selector Strip (Pick Best 4 + Front Face) */}
           {photos.length > 1 && (
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <span className="text-[11px] font-bold text-zinc-400 whitespace-nowrap mr-1">
-                {photos.length > 4 ? `Pick 4 (${selectedIndices.length}/4):` : 'Front Face:'}
+              <span className="text-xs text-[#6F6560] whitespace-nowrap mr-1">
+                {photos.length > 4 ? `Pick 4 (${selectedIndices.length}/4)` : 'Front photo'}
               </span>
               {photos.map((p, idx) => {
                 const isPicked = photos.length <= 4 || selectedIndices.includes(idx);
@@ -266,18 +271,11 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
                       if (photos.length > 4) togglePickIndex(idx);
                       setFeaturedIndex(idx % Math.max(1, pickedPhotos.length));
                     }}
-                    className={`relative w-12 h-14 rounded-xl overflow-hidden border-2 flex-shrink-0 transition-all cursor-pointer ${
-                      isPicked
-                        ? 'border-cyan-300 scale-105 shadow-[0_0_15px_rgba(34,211,238,0.35)]'
-                        : 'border-white/15 opacity-45 hover:opacity-80'
+                    className={`relative w-12 h-14 rounded-[10px] overflow-hidden border flex-shrink-0 cursor-pointer ${
+                      isPicked ? 'border-[#2A2422]' : 'border-[#2A2422]/15 opacity-45'
                     }`}
                   >
                     <img src={p.originalDataUrl} alt={`Shot ${idx + 1}`} className="w-full h-full object-cover" />
-                    {photos.length > 4 && isPicked && (
-                      <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-cyan-300 text-[#09090B] text-[9px] font-black flex items-center justify-center">
-                        ✓
-                      </span>
-                    )}
                   </button>
                 );
               })}
@@ -285,32 +283,15 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
           )}
         </div>
 
-        {/* Right: 3D Controls & Export (5 cols) */}
         <div className="lg:col-span-5 flex flex-col gap-4">
-          {/* 3D Geometry Mode */}
-          <div className="glass-panel p-4 rounded-2xl space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-zinc-300">
-              <Box className="w-4 h-4 text-cyan-300" />
-              <span>3D Object Mode</span>
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'cube', label: '3D Cube' },
-                  { id: 'orbit', label: 'Orbit Stage' },
-                  { id: 'prism', label: 'Holo Prism' },
-                  { id: 'crt', label: 'Curved CRT' },
-                  { id: 'card', label: 'Glass Card' },
-                ] as { id: SpatialMode; label: string }[]
-              ).map((m) => (
+          <div className="card-paper p-4 space-y-2.5">
+            <p className="text-sm text-[#6F6560]">How it turns</p>
+            <div className="grid grid-cols-3 gap-2">
+              {displayChoices.map((m) => (
                 <button
                   key={m.id}
                   onClick={() => setMode(m.id)}
-                  className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    mode === m.id
-                      ? 'bg-cyan-300 text-[#09090B]'
-                      : 'glass-pill text-zinc-300 hover:text-white'
-                  }`}
+                  className={`chip ${mode === m.id ? 'chip-active' : ''}`}
                 >
                   {m.label}
                 </button>
@@ -318,126 +299,75 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
             </div>
           </div>
 
-          {/* WebGL Shader Mode */}
-          <div className="glass-panel p-4 rounded-2xl space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-zinc-300">
-              <Sparkles className="w-4 h-4 text-purple-300" />
-              <span>WebGL Shader</span>
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {(
-                [
-                  { id: 'holo', label: 'Hologram' },
-                  { id: 'cyber', label: 'Cyber' },
-                  { id: 'fisheye', label: 'Fisheye' },
-                  { id: 'kaleido', label: 'Prism' },
-                  { id: 'bloom', label: 'Bloom' },
-                  { id: 'natural', label: 'Natural' },
-                  { id: 'noir', label: 'Noir' },
-                  { id: 'golden', label: 'Golden' },
-                ] as { id: SpatialShader; label: string }[]
-              ).map((s) => (
+          <div className="card-paper p-4 space-y-2.5">
+            <p className="text-sm text-[#6F6560]">Look</p>
+            <div className="flex flex-wrap gap-2">
+              {CURATED_LOOKS.map((look) => (
                 <button
-                  key={s.id}
-                  onClick={() => setShader(s.id)}
-                  className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    shader === s.id
-                      ? 'bg-purple-400 text-[#09090B]'
-                      : 'glass-pill text-zinc-300 hover:text-white'
-                  }`}
+                  key={look.id}
+                  onClick={() => setLookId(look.id)}
+                  className={`chip ${lookId === look.id ? 'chip-active' : ''}`}
                 >
-                  {s.label}
+                  {look.name}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Memory Title + Export */}
-          <div className="glass-panel p-4 rounded-2xl space-y-3">
+          <div className="card-paper p-4 space-y-3">
+            <label className="text-sm text-[#6F6560]" htmlFor="spatial-name">
+              Name this page
+            </label>
             <input
+              id="spatial-name"
               type="text"
               value={memoryTitle}
               onChange={(e) => setMemoryTitle(e.target.value)}
-              placeholder="Name this 3D memory..."
-              className="w-full px-3.5 py-2.5 text-sm font-medium rounded-xl bg-black/40 border border-white/15 text-white placeholder-zinc-500 focus:border-cyan-300 focus:outline-none"
+              placeholder="Window light, Maya’s visit…"
+              className="w-full px-3 py-2 font-serif text-xl rounded-[12px] border border-[#2A2422]/10 bg-[#F6F1EA] focus:outline-none"
             />
+            <p className="text-xs text-[#6F6560]">{printedDate()}</p>
+
+            <button type="button" onClick={handleSaveKeep} disabled={!memoryTitle.trim()} className="btn-primary w-full">
+              {savedToKeeps ? 'Kept in album' : 'Keep in album'}
+            </button>
 
             <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={handleRecordLoop}
-                disabled={isRecording}
-                className="flex items-center justify-center gap-1.5 bg-cyan-300 hover:bg-cyan-200 text-[#09090B] font-black text-xs py-3.5 px-3 rounded-2xl shadow-[0_0_25px_rgba(34,211,238,0.28)] active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
-              >
-                <Video className="w-4 h-4" />
-                <span>{isRecording ? `${recordProgress}%` : '4s 3D Loop'}</span>
+              <button type="button" onClick={handleSnapshot} className="btn-secondary">
+                <Download className="w-4 h-4" />
+                Download
               </button>
-
-              <button
-                onClick={handleLivingStrip}
-                disabled={isRecording}
-                className="flex items-center justify-center gap-1.5 bg-purple-400 hover:bg-purple-300 text-[#09090B] font-black text-xs py-3.5 px-3 rounded-2xl active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
-              >
-                <Film className="w-4 h-4" />
-                <span>{isRecording ? `${recordProgress}%` : 'Living 4-Cut'}</span>
+              <button type="button" onClick={handleRecordLoop} disabled={isRecording} className="btn-secondary">
+                {isRecording ? `${recordProgress}%` : 'Keep 4s spin'}
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={handleSnapshot}
-                className="flex items-center justify-center gap-2 glass-pill hover:bg-white/15 text-white font-bold text-xs py-3 rounded-xl active:scale-95 transition-all cursor-pointer"
-              >
-                <Download className="w-4 h-4 text-cyan-300" />
-                <span>HD Snapshot</span>
-              </button>
-
-              <button
-                onClick={handleSaveKeep}
-                className={`flex items-center justify-center gap-2 font-bold text-xs py-3 rounded-xl active:scale-95 transition-all cursor-pointer ${
-                  savedToKeeps
-                    ? 'bg-emerald-400/20 border border-emerald-400/40 text-emerald-300'
-                    : 'glass-pill hover:bg-white/15 text-white'
-                }`}
-              >
-                {savedToKeeps ? (
-                  <>
-                    <Heart className="w-4 h-4 fill-emerald-300 text-emerald-300" />
-                    <span>In Keeps</span>
-                  </>
-                ) : (
-                  <>
-                    <BookmarkPlus className="w-4 h-4 text-purple-300" />
-                    <span>Save to Keeps</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <button type="button" onClick={handleStoryStill} className="btn-secondary w-full">
+              Download a story
+            </button>
 
             {savedToKeeps && (
-              <button
-                onClick={onOpenKeeps}
-                className="w-full text-xs font-bold text-cyan-300 hover:underline py-0.5 cursor-pointer"
-              >
-                Open 3D Keeps Vault →
+              <button type="button" onClick={onOpenKeeps} className="btn-secondary w-full">
+                Open album
               </button>
             )}
 
             {recordedVideoUrl && (
-              <div className="pt-2 border-t border-white/10 space-y-2">
-                <p className="text-[11px] font-bold text-zinc-400">Latest 3D Loop Preview (.{recordedExt}):</p>
+              <div className="pt-2 border-t border-[#2A2422]/10 space-y-2">
+                <p className="text-sm text-[#6F6560]">Spinning page</p>
                 <video
                   src={recordedVideoUrl}
                   autoPlay
                   loop
                   muted
                   playsInline
-                  className="w-full rounded-xl border border-white/15"
+                  className="w-full rounded-[12px] border border-[#2A2422]/10"
                 />
               </div>
             )}
 
             {notice && (
-              <p className="text-center text-xs font-bold text-cyan-300 bg-cyan-400/10 py-2 px-3 rounded-xl border border-cyan-400/25">
+              <p className="text-center text-sm text-[#2A2422] bg-[#E7C8C4]/50 py-2 px-3 rounded-[12px]">
                 {notice}
               </p>
             )}

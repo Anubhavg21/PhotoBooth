@@ -112,7 +112,7 @@ export interface SaveSingleImageOptions {
 export async function saveOrDownloadImage(
   options: SaveSingleImageOptions
 ): Promise<SaveImageResult> {
-  const { blob, dataUrl, filename, title = 'Photo Booth Memory', text = 'Saved from Photo Booth ✨', onOpenFallbackModal } = options;
+  const { blob, dataUrl, filename, title = 'Kept', text = 'Saved from Kept', onOpenFallbackModal } = options;
 
   const mimeType = blob.type || (filename.endsWith('.jpg') || filename.endsWith('.jpeg') ? 'image/jpeg' : 'image/png');
   const file = new File([blob], filename, { type: mimeType });
@@ -135,7 +135,7 @@ export async function saveOrDownloadImage(
         return {
           success: true,
           action: 'saved-photos',
-          message: 'Saved / Shared successfully! 💖',
+          message: 'Ready to save or share.',
         };
       } catch (err: unknown) {
         if ((err as Error)?.name === 'AbortError') {
@@ -173,7 +173,7 @@ export async function saveOrDownloadImage(
     return {
       success: true,
       action: 'downloaded',
-      message: `Downloaded ${filename}! ✨`,
+      message: 'Downloaded.',
     };
   } catch (err) {
     console.error('Download error:', err);
@@ -199,7 +199,7 @@ export interface SaveMultipleImagesOptions {
 export async function saveOrDownloadMultipleImages(
   options: SaveMultipleImagesOptions
 ): Promise<SaveImageResult> {
-  const { items, title = 'Photo Booth Memories', onOpenFallbackModal } = options;
+  const { items, title = 'Kept', onOpenFallbackModal } = options;
   if (!items.length) return { success: false, action: 'error', message: 'No images to save' };
 
   if (isIOS()) {
@@ -215,12 +215,12 @@ export async function saveOrDownloadMultipleImages(
         await navigator.share({
           files,
           title,
-          text: `Here are all ${items.length} photo booth styles! 📸✨`,
+          text: `Here are ${items.length} pages from Kept.`,
         });
         return {
           success: true,
           action: 'saved-photos',
-          message: `Saved all ${items.length} styles to Photos! 🎉`,
+          message: `Saved ${items.length} images.`,
         };
       } catch (err: unknown) {
         if ((err as Error)?.name === 'AbortError') {

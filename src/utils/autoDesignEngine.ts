@@ -1,16 +1,34 @@
 import { CapturedPhoto, BrandingConfig, GeneratedDesign, FrameConfig, PlacedSticker, PlacedCaption, LayoutId } from '../types';
 import { filmDateStamp, softMemoryTitle } from './memoryTitle';
+import { getFilter } from './filters';
+
+export interface AutoMemoriesOptions {
+  seriesNumber?: number;
+  showDateStamp?: boolean;
+}
 
 export function generateAutoMemories(
   capturedPhotos: CapturedPhoto[],
   branding: BrandingConfig,
-  memoryTitle?: string
+  memoryTitle?: string,
+  options: AutoMemoriesOptions = {}
 ): GeneratedDesign[] {
   const count = capturedPhotos.length;
   const dateStr = filmDateStamp();
   const memoryLine = memoryTitle?.trim() || softMemoryTitle();
-  const withMemory = (frame: FrameConfig): FrameConfig =>
-    memoryLine ? { ...frame, subtitle: memoryLine } : frame;
+  const seriesNum = Math.max(1, options.seriesNumber ?? 1);
+  const seriesLabel = `Series ${String(seriesNum).padStart(2, '0')}`;
+  const showDate = options.showDateStamp ?? true;
+
+  const withMemory = (frame: FrameConfig): FrameConfig => ({
+    ...frame,
+    subtitle: memoryLine || frame.subtitle,
+    seriesLabel,
+    showDateStamp: showDate,
+  });
+
+  const chosenFilterId = capturedPhotos[0]?.filterId || 'soft-milk';
+  const chosenFilter = getFilter(chosenFilterId);
 
   const displayName = branding.productName;
   const friendName = branding.showRecipientName && branding.recipientName.trim().length > 0
@@ -20,7 +38,7 @@ export function generateAutoMemories(
   // -------------------------------------------------------------------------
   // 1. Coquette Ribbon — Rosy blush, lace border, satin bow & heart stickers
   // -------------------------------------------------------------------------
-  const coquetteLayout: LayoutId = count === 1 ? 'polaroid-stack' : count === 6 ? 'six-shot-strip' : 'classic-strip';
+  const coquetteLayout: LayoutId = count === 1 ? 'polaroid-stack' : 'ribbon-frame';
   const coquetteFrame: FrameConfig = {
     layoutId: coquetteLayout,
     backgroundColor: '#FFF1F2',
@@ -53,7 +71,7 @@ export function generateAutoMemories(
   // -------------------------------------------------------------------------
   // 2. Soft Milk 4-Cut — Korean photobooth creamy glow & clean minimal strip
   // -------------------------------------------------------------------------
-  const milkLayout: LayoutId = count === 1 ? 'polaroid-stack' : count === 6 ? 'six-shot-strip' : 'classic-strip';
+  const milkLayout: LayoutId = count === 1 ? 'polaroid-stack' : 'journal-page';
   const milkFrame: FrameConfig = {
     layoutId: milkLayout,
     backgroundColor: '#FDFBF7',
@@ -84,7 +102,7 @@ export function generateAutoMemories(
   // -------------------------------------------------------------------------
   // 3. OG Dispo '04 — Authentic disposable warmth, grain & orange date
   // -------------------------------------------------------------------------
-  const ogLayout: LayoutId = count === 1 ? 'polaroid-stack' : count === 6 ? 'six-shot-strip' : 'classic-strip';
+  const ogLayout: LayoutId = count === 1 ? 'polaroid-stack' : 'film-roll';
   const ogFrame: FrameConfig = {
     layoutId: ogLayout,
     backgroundColor: '#F7F4EC',
@@ -95,7 +113,7 @@ export function generateAutoMemories(
     aspectRatio: 'strip',
     paperTexture: 'cream-grain',
     title: displayName.toUpperCase(),
-    subtitle: friendName ? `For ${friendName} • 35mm` : 'Disposable 35mm • Core Memories',
+    subtitle: friendName ? `For ${friendName} • 35mm` : 'Disposable 35mm',
     showDateStamp: true,
     dateStampText: dateStr,
     dateStampColor: '#F59E0B',
@@ -177,7 +195,7 @@ export function generateAutoMemories(
   // -------------------------------------------------------------------------
   // 6. Editorial Diary — Warm linen, clean museum lines & angel glow
   // -------------------------------------------------------------------------
-  const editorialLayout: LayoutId = count === 1 ? 'modern-editorial' : count === 6 ? 'contact-sheet' : 'modern-editorial';
+  const editorialLayout: LayoutId = count === 1 ? 'modern-editorial' : 'album-spread';
   const editorialFrame: FrameConfig = {
     layoutId: editorialLayout,
     backgroundColor: '#F5EFEB',
@@ -197,16 +215,58 @@ export function generateAutoMemories(
 
   const editorialPhotos: CapturedPhoto[] = capturedPhotos.map((p) => ({
     ...p,
-    filterId: 'angel-glow',
+    filterId: 'porcelain',
     filterIntensity: 80,
   }));
 
+  // -------------------------------------------------------------------------
+  // 0. Your Chosen Look — Honest match to what you previewed in the booth
+  // -------------------------------------------------------------------------
+  const chosenLayout: LayoutId = count === 1 ? 'polaroid-stack' : 'journal-page';
+  const chosenFrame: FrameConfig = {
+    layoutId: chosenLayout,
+    backgroundColor: '#FDFBF7',
+    borderColor: '#1F1D1D',
+    borderWidth: 0,
+    borderRadius: 10,
+    photoGap: count === 1 ? 0 : 14,
+    aspectRatio: 'strip',
+    paperTexture: 'cream-grain',
+    title: friendName ? `${friendName}'s keepsake` : displayName,
+    subtitle: memoryLine,
+    seriesLabel,
+    showDateStamp: showDate,
+    dateStampText: dateStr,
+    dateStampColor: '#E11D48',
+    dateStampFont: 'hand',
+  };
+
+  const chosenPhotos: CapturedPhoto[] = capturedPhotos.map((p) => ({
+    ...p,
+    filterId: p.filterId || chosenFilterId,
+    filterIntensity: p.filterIntensity ?? 85,
+  }));
+
+  const chosenStickers: PlacedSticker[] = [
+    { id: 'chs_st_1', svgType: 'stamp-keep', x: 78, y: count === 1 ? 86 : 92, scale: 0.9, rotation: -4 },
+  ];
+
   return [
+    {
+      id: 'dreamy-pastel',
+      name: `${chosenFilter.name} Page`,
+      badge: 'Your Look',
+      description: `A diary page developed with the exact "${chosenFilter.name}" look you chose.`,
+      frameConfig: withMemory(chosenFrame),
+      photos: chosenPhotos,
+      stickers: chosenStickers,
+      captions: [],
+    },
     {
       id: 'coquette-ribbon',
       name: 'Coquette Ribbon',
       badge: 'Soft & Sweet',
-      description: 'Rosy pastel glow, scalloped lace border, satin bow & lace heart stickers.',
+      description: 'Satin ribbon, lace paper, rosy glow, and a keepsake album card.',
       frameConfig: withMemory(coquetteFrame),
       photos: coquettePhotos,
       stickers: coquetteStickers,
@@ -214,9 +274,9 @@ export function generateAutoMemories(
     },
     {
       id: 'soft-milk',
-      name: 'Soft Milk 4-Cut',
-      badge: 'Korean Booth',
-      description: 'Creamy skin-brightening Life4Cut tones on warm textured paper.',
+      name: 'Soft Milk Journal',
+      badge: 'Diary Page',
+      description: 'Creamy milk tones on lined journal paper with washi tape.',
       frameConfig: withMemory(milkFrame),
       photos: milkPhotos,
       stickers: milkStickers,
@@ -226,7 +286,7 @@ export function generateAutoMemories(
       id: 'og-film',
       name: "OG Dispo '04",
       badge: '35mm Film',
-      description: 'Disposable-camera warmth, authentic film grain, and retro orange date.',
+      description: 'A realistic film roll with sprocket holes, grain, and an orange date.',
       frameConfig: withMemory(ogFrame),
       photos: ogPhotos,
       stickers: [],
@@ -254,11 +314,61 @@ export function generateAutoMemories(
     },
     {
       id: 'editorial',
-      name: 'Editorial Diary',
-      badge: 'Clean Archive',
-      description: 'Warm linen paper, angelic highlight bloom, and timeless gallery spacing.',
+      name: 'Album Spread',
+      badge: 'Open Album',
+      description: 'An open photo-album spread with porcelain glow and quiet captions.',
       frameConfig: withMemory(editorialFrame),
       photos: editorialPhotos,
+      stickers: [],
+      captions: [],
+    },
+    {
+      id: 'postcard-memory',
+      name: 'Wish You Were Here',
+      badge: 'Postcard',
+      description: 'A vintage postcard with your photos on the front and a handwritten note.',
+      frameConfig: withMemory({
+        layoutId: 'postcard',
+        backgroundColor: '#F7EFE2',
+        borderColor: '#7C4A2D',
+        borderWidth: 0,
+        borderRadius: 6,
+        photoGap: 16,
+        aspectRatio: 'portrait',
+        paperTexture: 'cream-grain',
+        title: displayName,
+        subtitle: memoryLine,
+        showDateStamp: showDate,
+        dateStampText: dateStr,
+        dateStampColor: '#7C4A2D',
+        dateStampFont: 'hand',
+      }),
+      photos: capturedPhotos.map((p) => ({ ...p, filterId: 'rose-film', filterIntensity: 82 })),
+      stickers: [],
+      captions: [],
+    },
+    {
+      id: 'locket-keep',
+      name: 'Heart Locket',
+      badge: 'Keepsake',
+      description: 'A heart locket with your favorite shot, kept close.',
+      frameConfig: withMemory({
+        layoutId: 'locket',
+        backgroundColor: '#F8EDE4',
+        borderColor: '#C9A27A',
+        borderWidth: 0,
+        borderRadius: 12,
+        photoGap: 14,
+        aspectRatio: 'portrait',
+        paperTexture: 'plain',
+        title: friendName ? `${friendName}'s locket` : 'kept close',
+        subtitle: memoryLine,
+        showDateStamp: showDate,
+        dateStampText: dateStr,
+        dateStampColor: '#9F1239',
+        dateStampFont: 'hand',
+      }),
+      photos: capturedPhotos.map((p) => ({ ...p, filterId: 'porcelain', filterIntensity: 84 })),
       stickers: [],
       captions: [],
     },

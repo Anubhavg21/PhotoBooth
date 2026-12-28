@@ -11,9 +11,9 @@ export const FILTERS: FilterDefinition[] = [
   },
   {
     id: 'soft-milk',
-    name: 'Soft Milk',
+    name: 'Soft daylight',
     category: 'soft',
-    description: 'Creamy Korean 4-cut brightness with gentle, flattering skin tones',
+    description: 'Gentle brightness that keeps skin looking natural',
     overlay: 'soft-milk',
     cssFilter: (intensity) => {
       const f = intensity / 100;
@@ -163,9 +163,9 @@ export const FILTERS: FilterDefinition[] = [
   },
   {
     id: 'classic-bw',
-    name: 'Classic B&W',
+    name: 'Quiet mono',
     category: 'retro',
-    description: 'Timeless silver-gelatin monochrome with dramatic depth',
+    description: 'Soft black and white with calm contrast',
     cssFilter: (intensity) => {
       const f = intensity / 100;
       return `grayscale(${1 * f}) contrast(${1 + 0.35 * f}) brightness(${1 + 0.02 * f})`;
@@ -309,12 +309,102 @@ export const FILTERS: FilterDefinition[] = [
   },
   {
     id: 'night-out',
-    name: 'Night Out',
+    name: 'Night flash',
     category: 'modern',
-    description: 'Late-night energy, punchy club lights and deep contrast',
+    description: 'Direct flash for evening photos',
     cssFilter: (intensity) => {
       const f = intensity / 100;
       return `contrast(${1 + 0.42 * f}) saturate(${1 + 0.35 * f}) brightness(${1 - 0.02 * f})`;
+    },
+  },
+
+  // --- C. PREMIUM LOOKS ---
+  {
+    id: 'porcelain',
+    name: 'Porcelain',
+    category: 'premium',
+    description: 'Soft skin and clean, quiet whites',
+    overlay: 'porcelain',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `brightness(${1 + 0.12 * f}) contrast(${1 - 0.12 * f}) saturate(${1 - 0.06 * f})`;
+    },
+  },
+  {
+    id: 'rose-film',
+    name: 'Rose film',
+    category: 'premium',
+    description: 'Warm rose film with a quiet grain',
+    overlay: 'rose-film',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `sepia(${0.16 * f}) saturate(${1 + 0.18 * f}) brightness(${1 + 0.07 * f}) contrast(${1 - 0.04 * f}) hue-rotate(${-8 * f}deg)`;
+    },
+  },
+  {
+    id: 'champagne',
+    name: 'Golden hour',
+    category: 'premium',
+    description: 'Warm late-day light with creamy highlights',
+    overlay: 'champagne',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `sepia(${0.22 * f}) saturate(${1 + 0.22 * f}) brightness(${1 + 0.1 * f}) contrast(${1 - 0.05 * f})`;
+    },
+  },
+  {
+    id: 'matcha-latte',
+    name: 'Matcha Latte',
+    category: 'premium',
+    description: 'Muted sage warmth with calm, editorial color and gentle grain',
+    overlay: 'film-400',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `saturate(${1 - 0.12 * f}) brightness(${1 + 0.06 * f}) contrast(${1 - 0.06 * f}) hue-rotate(${8 * f}deg) sepia(${0.08 * f})`;
+    },
+  },
+  {
+    id: 'film-400',
+    name: 'Warm film',
+    category: 'premium',
+    description: 'Classic color film with honest skin and fine grain',
+    overlay: 'film-400',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `contrast(${1 + 0.14 * f}) saturate(${1 + 0.12 * f}) brightness(${1 + 0.02 * f}) sepia(${0.1 * f})`;
+    },
+  },
+  {
+    id: 'soft-focus',
+    name: 'Soft focus',
+    category: 'premium',
+    description: 'Portrait-lens bloom with dreamy edges and protected faces',
+    overlay: 'soft-focus',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `brightness(${1 + 0.08 * f}) contrast(${1 - 0.08 * f}) saturate(${1 + 0.06 * f})`;
+    },
+  },
+  {
+    id: 'cherry-cola',
+    name: 'Cherry Cola',
+    category: 'premium',
+    description: 'Deep cherry shadows, glossy highlights, and a night-drive mood',
+    overlay: 'vignette',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `contrast(${1 + 0.18 * f}) saturate(${1 + 0.2 * f}) brightness(${1 - 0.04 * f}) hue-rotate(${-12 * f}deg) sepia(${0.12 * f})`;
+    },
+  },
+  {
+    id: 'moonlit',
+    name: 'Moonlit',
+    category: 'premium',
+    description: 'Cool silver moonlight with quiet blues and cinematic calm',
+    overlay: 'soft-focus',
+    cssFilter: (intensity) => {
+      const f = intensity / 100;
+      return `brightness(${1 + 0.04 * f}) contrast(${1 + 0.08 * f}) saturate(${1 - 0.18 * f}) hue-rotate(${16 * f}deg)`;
     },
   },
 ];
@@ -323,6 +413,21 @@ export const FILTERS: FilterDefinition[] = [
 export function getFilter(id: string): FilterDefinition {
   return FILTERS.find((f) => f.id === id) || FILTERS[0];
 }
+
+export const CURATED_LOOK_IDS = [
+  'original',
+  'soft-milk',
+  'porcelain',
+  'film-400',
+  'rose-film',
+  'champagne',
+  'night-out',
+  'classic-bw',
+  'moonlit',
+  'soft-focus',
+] as const;
+
+export const CURATED_LOOKS = CURATED_LOOK_IDS.map((id) => getFilter(id));
 
 // Function to draw overlays on a canvas context (grain, vignette, scanlines, light leak)
 export function applyCanvasOverlay(
@@ -335,13 +440,15 @@ export function applyCanvasOverlay(
   if (!overlayType) return;
   const factor = intensity / 100;
 
-  if (overlayType === 'grain' || overlayType === 'grain-vignette') {
-    // Authentic film grain simulation
+  if (overlayType === 'grain' || overlayType === 'grain-vignette' || overlayType === 'film-400' || overlayType === 'rose-film') {
+    // Luma-aware film grain: stronger in mids, quieter in highlights
     const imageData = ctx.getImageData(0, 0, width, height);
     const data = imageData.data;
-    const amount = 24 * factor;
+    const amount = (overlayType === 'film-400' || overlayType === 'rose-film' ? 18 : 24) * factor;
     for (let i = 0; i < data.length; i += 4) {
-      const noise = (Math.random() - 0.5) * amount;
+      const luma = (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11) / 255;
+      const midWeight = 1 - Math.abs(luma - 0.5) * 1.4;
+      const noise = (Math.random() - 0.5) * amount * Math.max(0.25, midWeight);
       data[i] = Math.min(255, Math.max(0, data[i] + noise));
       data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + noise));
       data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + noise));
@@ -503,6 +610,75 @@ export function applyCanvasOverlay(
       ctx.quadraticCurveTo(cx, cy, cx, cy - r);
       ctx.fill();
     });
+  } else if (overlayType === 'porcelain') {
+    ctx.fillStyle = `rgba(255, 252, 248, ${0.1 * factor})`;
+    ctx.fillRect(0, 0, width, height);
+    const lift = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.38,
+      8,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.7
+    );
+    lift.addColorStop(0, `rgba(255, 255, 255, ${0.16 * factor})`);
+    lift.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = lift;
+    ctx.fillRect(0, 0, width, height);
+  } else if (overlayType === 'rose-film') {
+    const rose = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.42,
+      Math.min(width, height) * 0.18,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.74
+    );
+    rose.addColorStop(0, `rgba(255, 236, 230, ${0.12 * factor})`);
+    rose.addColorStop(1, `rgba(120, 48, 62, ${0.22 * factor})`);
+    ctx.fillStyle = rose;
+    ctx.fillRect(0, 0, width, height);
+  } else if (overlayType === 'champagne') {
+    const glow = ctx.createRadialGradient(
+      width * 0.72,
+      height * 0.18,
+      8,
+      width * 0.55,
+      height * 0.35,
+      Math.max(width, height) * 0.7
+    );
+    glow.addColorStop(0, `rgba(255, 220, 150, ${0.28 * factor})`);
+    glow.addColorStop(0.45, `rgba(255, 186, 140, ${0.12 * factor})`);
+    glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+  } else if (overlayType === 'film-400') {
+    const fade = ctx.createRadialGradient(
+      width / 2,
+      height / 2,
+      Math.min(width, height) * 0.4,
+      width / 2,
+      height / 2,
+      Math.max(width, height) * 0.78
+    );
+    fade.addColorStop(0, 'rgba(0,0,0,0)');
+    fade.addColorStop(1, `rgba(28, 18, 12, ${0.28 * factor})`);
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, width, height);
+  } else if (overlayType === 'soft-focus') {
+    const bloom = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.4,
+      Math.min(width, height) * 0.12,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.68
+    );
+    bloom.addColorStop(0, `rgba(255, 248, 244, ${0.08 * factor})`);
+    bloom.addColorStop(0.55, `rgba(255, 236, 240, ${0.1 * factor})`);
+    bloom.addColorStop(1, `rgba(255, 255, 255, ${0.18 * factor})`);
+    ctx.fillStyle = bloom;
+    ctx.fillRect(0, 0, width, height);
   } else if (overlayType === 'date-stamp') {
     // Retro orange 7-segment digital date stamp in corner
     const now = new Date();

@@ -1,5 +1,5 @@
 {
-  "name": "click-and-keep",
+  "name": "kept",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -9,7 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@vercel/analytics": "^2.0.1",
     "@types/three": "^0.188.0",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
