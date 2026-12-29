@@ -732,6 +732,25 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
         )}
       </div>
 
+      {living.length > 0 && !overlayOpen && filtered.length > 0 && (
+        <div className="inline-flex items-center bg-[#EFE6DC] p-1 rounded-[12px] self-start">
+          <button
+            type="button"
+            onClick={() => setAlbumView('2d')}
+            className={`chip ${albumView === '2d' ? 'chip-active' : ''}`}
+          >
+            Cards
+          </button>
+          <button
+            type="button"
+            onClick={() => setAlbumView('3d')}
+            className={`chip ${albumView === '3d' ? 'chip-active' : ''}`}
+          >
+            Stand-up
+          </button>
+        </div>
+      )}
+
       {notice && !overlayOpen && (
         <div className="flex items-center justify-center gap-3 text-center text-sm text-[#2A2422] bg-[#E7C8C4]/50 py-2 px-3 rounded-[12px]">
           <p>{notice}</p>
@@ -896,22 +915,6 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
             ))}
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
-            <div className="inline-flex items-center bg-[#EFE6DC] p-1 rounded-[12px] self-start">
-              <button
-                type="button"
-                onClick={() => setAlbumView('2d')}
-                className={`chip ${albumView === '2d' ? 'chip-active' : ''}`}
-              >
-                Cards
-              </button>
-              <button
-                type="button"
-                onClick={() => setAlbumView('3d')}
-                className={`chip ${albumView === '3d' ? 'chip-active' : ''}`}
-              >
-                Stand-up
-              </button>
-            </div>
             <label className="relative flex-1">
               <Search className="w-4 h-4 text-[#6F6560] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
