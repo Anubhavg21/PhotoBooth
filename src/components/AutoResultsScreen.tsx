@@ -19,6 +19,7 @@ import {
   triggerBlobDownload,
 } from '../utils/downloadHelper';
 import { SaveToPhotosModal } from './SaveToPhotosModal';
+import { KeptPageConfirm } from './KeptPageConfirm';
 
 const SHARE_LABEL = (format: ShareFormat) =>
   SHARE_FORMATS.find((item) => item.id === format)?.label || 'Share';
@@ -63,6 +64,8 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
   const [carouselSlides, setCarouselSlides] = useState<string[]>([]);
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [saved, setSaved] = useState(false);
+  const [keptImageUrl, setKeptImageUrl] = useState<string | null>(null);
+  const [keptTitle, setKeptTitle] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [albumCount, setAlbumCount] = useState(0);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
@@ -180,8 +183,9 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
         voiceMime: duplicatingKeep?.voiceMime,
       });
       setSaved(true);
+      setKeptImageUrl(dataUrl);
+      setKeptTitle(memoryTitle.trim());
       if (!editingKeep) setAlbumCount((count) => Math.min(MAX_KEEPS, count + 1));
-      showNotice('Page kept in your album.');
     } catch (error) {
       console.error('Failed to save keep', error);
       showNotice(error instanceof AlbumFullError ? error.message : 'Could not keep this page.');
@@ -233,6 +237,10 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
     }
   };
 
+  if (saved && keptImageUrl && onOpenKeeps) {
+    return <KeptPageConfirm imageUrl={keptImageUrl} title={keptTitle || memoryTitle.trim() || 'Untitled page'} onOpenAlbum={onOpenKeeps} />;
+  }
+
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 py-2 sm:py-6 pb-28 lg:pb-6 flex flex-col gap-2 sm:gap-4">
       <div className="flex items-center justify-between gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -260,9 +268,11 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
         </div>
       </div>
 
-      {albumCount >= MAX_KEEPS - 2 && (
+      {albumCount >= MAX_KEEPS - 8 && (
         <p className="text-sm text-[#9C3D3D] card-paper px-4 py-3">
-          This album is almost full. Keep a copy from Album care. A new page needs a free place.
+          {albumCount >= MAX_KEEPS
+            ? `This album holds ${MAX_KEEPS} pages. Keep a copy, then remove a page before keeping another. Pages already kept stay on this device.`
+            : `${MAX_KEEPS - albumCount} ${MAX_KEEPS - albumCount === 1 ? 'place' : 'places'} left in this album. Pages live only on this device. Keep a copy before it fills.`}
         </p>
       )}
 

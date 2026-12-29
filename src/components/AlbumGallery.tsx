@@ -27,10 +27,17 @@ interface AlbumGalleryProps {
   keeps: Keep[];
   view: '2d' | '3d';
   hideHint?: boolean;
+  belowFeatured?: React.ReactNode;
   onOpen: (keep: Keep) => void;
 }
 
-export const AlbumGallery: React.FC<AlbumGalleryProps> = ({ keeps, view, hideHint = false, onOpen }) => {
+export const AlbumGallery: React.FC<AlbumGalleryProps> = ({
+  keeps,
+  view,
+  hideHint = false,
+  belowFeatured,
+  onOpen,
+}) => {
   const [active, setActive] = useState(0);
   const [stretch, setStretch] = useState(0);
   const [stageWidth, setStageWidth] = useState(() =>
@@ -107,8 +114,8 @@ export const AlbumGallery: React.FC<AlbumGalleryProps> = ({ keeps, view, hideHin
           <div
             className={`relative flex items-center justify-center px-2 sm:px-4 ${
               view === '3d'
-                ? 'h-[min(440px,68dvh)] sm:h-[min(380px,calc(100dvh-13.5rem))] pb-10'
-                : 'h-[min(480px,72dvh)] sm:h-[min(340px,calc(100dvh-14.5rem))] pb-6'
+                ? 'h-[min(500px,68dvh)] sm:h-[min(460px,calc(100dvh-12rem))] pb-10'
+                : 'h-[min(500px,64dvh)] sm:h-[min(520px,calc(100dvh-11rem))] pb-4'
             }`}
           >
             {view === '3d' && (
@@ -143,7 +150,7 @@ export const AlbumGallery: React.FC<AlbumGalleryProps> = ({ keeps, view, hideHin
                     else go(idx);
                   }}
                   className={`album-card absolute bg-[#FFFCF8] p-2 rounded-[14px] border border-[#2A2422]/10 shadow-paper cursor-pointer ${
-                    view === '3d' ? 'origin-bottom' : 'w-[min(82vw,320px)] sm:w-[230px]'
+                    view === '3d' ? 'origin-bottom' : 'w-[min(86vw,360px)] sm:w-[min(42vw,340px)] lg:w-[380px]'
                   }`}
                   style={{
                     transform,
@@ -166,12 +173,13 @@ export const AlbumGallery: React.FC<AlbumGalleryProps> = ({ keeps, view, hideHin
           )}
         </div>
         <div className="px-1">
-          <p className="font-serif text-xl leading-snug text-[#2A2422] break-words">{current.memoryTitle}</p>
-          <p className="text-xs text-[#6F6560] mt-1">
+          <p className="font-serif text-2xl leading-snug text-[#2A2422] break-words">{current.memoryTitle}</p>
+          <p className="text-sm text-[#6F6560] mt-1">
             {displayDate(current.createdAt)}
             {current.pinned ? ' · In front' : ''}
           </p>
         </div>
+        {belowFeatured}
       </div>
 
       <div className="w-full md:w-[240px] lg:w-[280px] shrink-0 flex flex-col gap-4">

@@ -9,6 +9,7 @@ import { CURATED_LOOKS, getFilter } from '../utils/filters';
 import { renderPhotoPreview } from '../utils/canvasExport';
 import { isIOS, saveOrDownloadImage, triggerBlobDownload, canvasToBlob } from '../utils/downloadHelper';
 import { SaveToPhotosModal } from './SaveToPhotosModal';
+import { KeptPageConfirm } from './KeptPageConfirm';
 import { renderStoryFromImage, shareCaption } from '../utils/shareKit';
 
 interface SpatialStudioProps {
@@ -45,6 +46,7 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
 
   const [memoryTitle, setMemoryTitle] = useState<string>('');
   const [savedToKeeps, setSavedToKeeps] = useState<boolean>(false);
+  const [keptImageUrl, setKeptImageUrl] = useState<string | null>(null);
   const [lookedUrls, setLookedUrls] = useState<string[]>([]);
 
   const [isRecording, setIsRecording] = useState<boolean>(false);
@@ -202,7 +204,7 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
         })),
       });
       setSavedToKeeps(true);
-      showNotice('Kept in your album.');
+      setKeptImageUrl(dataUrl);
     } catch (error) {
       showNotice(error instanceof AlbumFullError ? error.message : 'Could not keep this page.');
     }
@@ -213,6 +215,16 @@ export const SpatialStudio: React.FC<SpatialStudioProps> = ({
     { id: 'cube' as SpatialMode, label: 'Photo cube' },
     { id: 'orbit' as SpatialMode, label: 'Orbit' },
   ];
+
+  if (savedToKeeps && keptImageUrl) {
+    return (
+      <KeptPageConfirm
+        imageUrl={keptImageUrl}
+        title={memoryTitle.trim() || 'Untitled page'}
+        onOpenAlbum={onOpenKeeps}
+      />
+    );
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-5 sm:py-7 flex flex-col gap-5 text-[#2A2422]">
