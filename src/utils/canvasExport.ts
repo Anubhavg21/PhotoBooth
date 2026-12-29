@@ -83,6 +83,33 @@ function drawWashiTape(
   ctx.restore();
 }
 
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number
+) {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return;
+  const lines: string[] = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const next = `${current} ${words[i]}`;
+    if (ctx.measureText(next).width <= maxWidth) current = next;
+    else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  const shown = lines.slice(0, 3);
+  shown.forEach((line, idx) => {
+    ctx.fillText(line, x, y + idx * lineHeight);
+  });
+}
+
 // Draw subtle paper textures (cream grain, gingham, lace border, polka dots)
 function drawPaperTexture(
   ctx: CanvasRenderingContext2D,
@@ -176,9 +203,6 @@ export async function renderCompositionToCanvas(
     const size = memoryLayoutSize(layout);
     canvasWidth = size.width;
     canvasHeight = size.height;
-  } else if (photoCount === 1) {
-    canvasWidth = 1000;
-    canvasHeight = 1350;
   } else if (layout === 'classic-strip') {
     canvasWidth = 900;
     canvasHeight = photoCount === 6 ? 2700 : photoCount === 4 ? 2200 : 1800;
@@ -215,6 +239,9 @@ export async function renderCompositionToCanvas(
   } else if (layout === 'album-spread') {
     canvasWidth = 1600;
     canvasHeight = 1200;
+  } else if (photoCount === 1) {
+    canvasWidth = 1000;
+    canvasHeight = 1350;
   }
 
   canvas.width = canvasWidth;
@@ -686,44 +713,77 @@ export async function renderCompositionToCanvas(
     ctx.fillStyle = gutter;
     ctx.fillRect(canvasWidth / 2 - 18, 28, 36, canvasHeight - 56);
 
-    ctx.fillStyle = '#2A2422';
-    ctx.font = '600 34px "Fraunces", Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(frameConfig.subtitle, canvasWidth / 2, 78);
-    ctx.font = '500 18px "Nunito Sans", sans-serif';
-    ctx.fillStyle = '#6F6560';
-    ctx.fillText(frameConfig.title, canvasWidth / 2, 108);
-
-    const leftCount = Math.ceil(photoCount / 2);
-    loadedImages.forEach(({ photo, img }, idx) => {
-      const onLeft = idx < leftCount;
-      const local = onLeft ? idx : idx - leftCount;
-      const pageCount = onLeft ? leftCount : photoCount - leftCount;
-      const pageX = onLeft ? 70 : canvasWidth / 2 + 54;
-      const pageW = canvasWidth / 2 - 130;
-      const topY = 140;
-      const gap = 22;
-      const cellH = (canvasHeight - topY - 90 - gap * (pageCount - 1)) / Math.max(1, pageCount);
-      const py = topY + local * (cellH + gap);
+    if (photoCount <= 1 && loadedImages[0]) {
+      const { photo, img } = loadedImages[0];
+      const pageX = 64;
+      const pageW = canvasWidth / 2 - 112;
+      const topY = 64;
+      const photoH = canvasHeight - topY - 72;
 
       ctx.save();
       ctx.shadowColor = 'rgba(40, 24, 20, 0.14)';
-      ctx.shadowBlur = 14;
+      ctx.shadowBlur = 16;
       ctx.shadowOffsetY = 6;
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(pageX - 8, py - 8, pageW + 16, cellH + 16);
+      ctx.fillRect(pageX - 12, topY - 12, pageW + 24, photoH + 24);
       ctx.restore();
-      renderFilteredPhotoToCanvas(ctx, img, pageX, py, pageW, cellH - 28, photo, 4, '#E8D9CC', 1);
-      ctx.fillStyle = '#6F6560';
-      ctx.font = '500 16px "Nunito Sans", sans-serif';
-      ctx.textAlign = 'center';
-    });
+      renderFilteredPhotoToCanvas(ctx, img, pageX, topY, pageW, photoH, photo, 4, '#E8D9CC', 1);
 
-    if (frameConfig.showDateStamp) {
-      ctx.fillStyle = frameConfig.dateStampColor || '#C97B74';
-      ctx.font = '600 22px "Caveat", cursive';
+      const rightCenter = canvasWidth / 2 + 12 + (canvasWidth / 2 - 40) / 2;
+      ctx.fillStyle = '#2A2422';
+      ctx.font = '600 40px "Fraunces", Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillText(frameConfig.dateStampText, canvasWidth / 2, canvasHeight - 42);
+      wrapCanvasText(ctx, frameConfig.subtitle, rightCenter, canvasHeight / 2 - 36, canvasWidth / 2 - 140, 48);
+      ctx.font = '500 20px "Nunito Sans", sans-serif';
+      ctx.fillStyle = '#6F6560';
+      ctx.fillText(frameConfig.title, rightCenter, canvasHeight / 2 + 36);
+      if (frameConfig.note) {
+        ctx.font = '500 20px "Nunito Sans", sans-serif';
+        ctx.fillStyle = '#2A2422';
+        wrapCanvasText(ctx, frameConfig.note, rightCenter, canvasHeight / 2 + 84, canvasWidth / 2 - 160, 28);
+      }
+      if (frameConfig.showDateStamp) {
+        ctx.fillStyle = frameConfig.dateStampColor || '#C97B74';
+        ctx.font = '600 26px "Caveat", cursive';
+        ctx.fillText(frameConfig.dateStampText, rightCenter, canvasHeight - 78);
+      }
+    } else {
+      ctx.fillStyle = '#2A2422';
+      ctx.font = '600 34px "Fraunces", Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(frameConfig.subtitle, canvasWidth / 2, 78);
+      ctx.font = '500 18px "Nunito Sans", sans-serif';
+      ctx.fillStyle = '#6F6560';
+      ctx.fillText(frameConfig.title, canvasWidth / 2, 108);
+
+      const leftCount = Math.ceil(photoCount / 2);
+      loadedImages.forEach(({ photo, img }, idx) => {
+        const onLeft = idx < leftCount;
+        const local = onLeft ? idx : idx - leftCount;
+        const pageCount = onLeft ? leftCount : photoCount - leftCount;
+        const pageX = onLeft ? 64 : canvasWidth / 2 + 48;
+        const pageW = canvasWidth / 2 - 112;
+        const topY = 132;
+        const gap = 18;
+        const cellH = (canvasHeight - topY - 78 - gap * (pageCount - 1)) / Math.max(1, pageCount);
+        const py = topY + local * (cellH + gap);
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(40, 24, 20, 0.14)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 6;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(pageX - 8, py - 8, pageW + 16, cellH + 16);
+        ctx.restore();
+        renderFilteredPhotoToCanvas(ctx, img, pageX, py, pageW, Math.max(40, cellH - 16), photo, 4, '#E8D9CC', 1);
+      });
+
+      if (frameConfig.showDateStamp) {
+        ctx.fillStyle = frameConfig.dateStampColor || '#C97B74';
+        ctx.font = '600 22px "Caveat", cursive';
+        ctx.textAlign = 'center';
+        ctx.fillText(frameConfig.dateStampText, canvasWidth / 2, canvasHeight - 42);
+      }
     }
   } else if (isMemoryLayout(layout)) {
     renderMemoryLayout(ctx, canvasWidth, canvasHeight, loadedImages, frameConfig, renderFilteredPhotoToCanvas);

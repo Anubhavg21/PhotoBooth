@@ -667,7 +667,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
       />
 
       <div className={overlayOpen ? 'hidden' : 'contents'}>
-      <div className="flex items-end justify-between gap-3">
+      <div className="order-1 md:order-none flex items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="font-serif text-3xl sm:text-4xl text-[#2A2422] break-words">{albumName || 'Album'}</h1>
           <p className="text-sm text-[#6F6560] mt-1">
@@ -686,13 +686,13 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
       </div>
 
       {keeps.length >= MAX_KEEPS - 2 && (
-        <p className="text-sm text-[#9C3D3D] card-paper px-4 py-3">
+        <p className="order-1 md:order-none text-sm text-[#9C3D3D] card-paper px-4 py-3">
           This album holds {MAX_KEEPS} pages. Save a copy before it fills. A new page cannot be kept until there is room.
         </p>
       )}
 
       {showCare && (
-        <div className="card-paper p-4 flex flex-col gap-4">
+        <div className="order-1 md:order-none card-paper p-4 flex flex-col gap-4">
           <p className="text-sm text-[#6F6560]">
             Pages live in this browser. Keep a copy if you want to bring them back later.
           </p>
@@ -817,7 +817,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
       )}
 
       {showInstallHint && (
-        <div className="card-paper p-4 flex items-start justify-between gap-3">
+        <div className="order-1 md:order-none card-paper p-4 flex items-start justify-between gap-3">
           <p className="text-sm text-[#6F6560]">
             Add Kept to your home screen if you want the album one tap away.
           </p>
@@ -827,6 +827,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
         </div>
       )}
 
+      <div className="order-4 md:order-none flex flex-col gap-5">
       {onThisDayPages.length === 1 && onThisDay && (
         <button
           type="button"
@@ -836,7 +837,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
           <img
             src={onThisDay.imageDataUrl}
             alt=""
-            className="w-16 h-20 object-cover rounded-[10px] bg-[#E8DDD4]"
+            className="w-24 h-[7.5rem] sm:w-16 sm:h-20 object-cover rounded-[10px] bg-[#E8DDD4]"
           />
           <div>
             <p className="text-xs text-[#6F6560]">On this day</p>
@@ -855,7 +856,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
           <img
             src={onThisDayPages[0].imageDataUrl}
             alt=""
-            className="w-16 h-20 object-cover rounded-[10px] bg-[#E8DDD4]"
+            className="w-24 h-[7.5rem] sm:w-16 sm:h-20 object-cover rounded-[10px] bg-[#E8DDD4]"
           />
           <div>
             <p className="text-xs text-[#6F6560]">On this day</p>
@@ -901,7 +902,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
                 key={keep.id}
                 type="button"
                 onClick={() => openKeep(keep)}
-                className="shrink-0 w-[88px] sm:w-[104px] text-left cursor-pointer"
+                className="shrink-0 w-[148px] sm:w-[104px] text-left cursor-pointer"
               >
                 <img
                   src={keep.imageDataUrl}
@@ -924,7 +925,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
           <img
             src={openAgain.keep.imageDataUrl}
             alt=""
-            className="w-16 h-20 object-cover rounded-[10px] bg-[#E8DDD4]"
+            className="w-24 h-[7.5rem] sm:w-16 sm:h-20 object-cover rounded-[10px] bg-[#E8DDD4]"
           />
           <div>
             <p className="text-xs text-[#6F6560]">{openAgain.label}</p>
@@ -934,8 +935,10 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
         </button>
       )}
 
+      </div>
+
       {living.length > 0 && !overlayOpen && (
-        <div className="flex flex-col gap-3">
+        <div className="order-3 md:order-none flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setBookOpen(true)} className="btn-secondary text-sm">
               Open as a book
@@ -1003,7 +1006,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
       )}
 
       {notice && !overlayOpen && (
-        <div className="flex items-center justify-center gap-3 text-center text-sm text-[#2A2422] bg-[#E7C8C4]/50 py-2 px-3 rounded-[12px]">
+        <div className="order-2 md:order-none flex items-center justify-center gap-3 text-center text-sm text-[#2A2422] bg-[#E7C8C4]/50 py-2 px-3 rounded-[12px]">
           <p>{notice}</p>
           {undoKeep && notice === 'Page removed.' && (
             <button type="button" onClick={handleUndoDelete} className="underline underline-offset-2 cursor-pointer">
@@ -1014,12 +1017,12 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
       )}
 
       {loading ? (
-        <div className="py-20 flex flex-col items-center gap-3">
+        <div className="order-2 md:order-none py-20 flex flex-col items-center gap-3">
           <div className="w-8 h-8 rounded-full border-2 border-[#E7C8C4] border-t-[#2A2422] animate-spin" />
           <p className="text-sm text-[#6F6560]">Opening your album…</p>
         </div>
       ) : living.length === 0 && keeps.length === 0 ? (
-        <div className="card-paper p-8 sm:p-10 text-center flex flex-col items-center gap-4">
+        <div className="order-2 md:order-none card-paper p-8 sm:p-10 text-center flex flex-col items-center gap-4">
           <div className="flex items-end justify-center gap-2 mb-1">
             {[0, 2, 1].map((seed, idx) => (
               <div
@@ -1063,17 +1066,19 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
           </button>
         </div>
       ) : living.length === 0 ? (
-        <div className="card-paper p-8 text-center text-sm text-[#6F6560]">
+        <div className="order-2 md:order-none card-paper p-8 text-center text-sm text-[#6F6560]">
           Pages put aside are in Album care. They stay on this device.
         </div>
       ) : filtered.length === 0 ? (
-        <div className="card-paper p-8 text-center text-sm text-[#6F6560]">No pages match that search.</div>
+        <div className="order-2 md:order-none card-paper p-8 text-center text-sm text-[#6F6560]">No pages match that search.</div>
       ) : !overlayOpen ? (
-        <AlbumGallery keeps={filtered} view={albumView} onOpen={openKeep} />
+        <div className="order-2 md:order-none">
+          <AlbumGallery keeps={filtered} view={albumView} onOpen={openKeep} />
+        </div>
       ) : null}
 
       {living.length > 0 && !overlayOpen && (
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="order-5 md:order-none flex flex-col sm:flex-row gap-2">
           <button onClick={onTogether} className="btn-secondary w-full sm:w-auto">
             Two of us
           </button>
@@ -1181,7 +1186,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
                     onClick={() => openKeep(keep, true)}
                     className="card-paper p-3 flex items-center gap-3 text-left cursor-pointer"
                   >
-                    <img src={keep.imageDataUrl} alt="" className="w-16 h-20 object-cover rounded-[10px] bg-[#E8DDD4]" />
+                    <img src={keep.imageDataUrl} alt="" className="w-24 h-[7.5rem] sm:w-16 sm:h-20 object-cover rounded-[10px] bg-[#E8DDD4]" />
                     <div>
                       <p className="font-serif text-lg text-[#2A2422]">{keep.memoryTitle}</p>
                       <p className="text-xs text-[#6F6560]">{displayDate(keep.createdAt)}</p>
@@ -1245,7 +1250,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
                       }}
                       className="card-paper p-3 flex items-center gap-3 text-left cursor-pointer"
                     >
-                      <img src={keep.imageDataUrl} alt="" className="w-16 h-20 object-cover rounded-[10px] bg-[#E8DDD4]" />
+                      <img src={keep.imageDataUrl} alt="" className="w-24 h-[7.5rem] sm:w-16 sm:h-20 object-cover rounded-[10px] bg-[#E8DDD4]" />
                       <div>
                         <p className="font-serif text-lg text-[#2A2422]">{keep.memoryTitle}</p>
                         <p className="text-xs text-[#6F6560]">{displayDate(keep.createdAt)}</p>

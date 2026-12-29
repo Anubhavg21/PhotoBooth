@@ -6,7 +6,7 @@ function shelfMetrics(stageWidth: number) {
   const width = Math.max(stageWidth, 280);
   const compact = width < 420;
   const mid = width < 620;
-  const card = compact ? 118 : mid ? 136 : 176;
+  const card = compact ? 210 : mid ? 148 : 176;
   const sideHalf = card * 0.45;
   const frontHalf = card * 0.52;
   const half = width / 2 - 12;
@@ -107,8 +107,8 @@ export const AlbumGallery: React.FC<AlbumGalleryProps> = ({ keeps, view, hideHin
           <div
             className={`relative flex items-center justify-center px-2 sm:px-4 ${
               view === '3d'
-                ? 'h-[260px] sm:h-[min(380px,calc(100dvh-13.5rem))] pb-10'
-                : 'h-[240px] sm:h-[min(340px,calc(100dvh-14.5rem))] pb-6'
+                ? 'h-[min(440px,68dvh)] sm:h-[min(380px,calc(100dvh-13.5rem))] pb-10'
+                : 'h-[min(480px,72dvh)] sm:h-[min(340px,calc(100dvh-14.5rem))] pb-6'
             }`}
           >
             {view === '3d' && (
@@ -143,7 +143,7 @@ export const AlbumGallery: React.FC<AlbumGalleryProps> = ({ keeps, view, hideHin
                     else go(idx);
                   }}
                   className={`album-card absolute bg-[#FFFCF8] p-2 rounded-[14px] border border-[#2A2422]/10 shadow-paper cursor-pointer ${
-                    view === '3d' ? 'origin-bottom' : 'w-[188px] sm:w-[230px]'
+                    view === '3d' ? 'origin-bottom' : 'w-[min(82vw,320px)] sm:w-[230px]'
                   }`}
                   style={{
                     transform,
@@ -179,7 +179,7 @@ export const AlbumGallery: React.FC<AlbumGalleryProps> = ({ keeps, view, hideHin
         {months.map(([key, pages]) => (
           <div key={key} className="flex flex-col gap-2">
             <p className="text-xs text-[#6F6560]">{monthLabel(pages[0].createdAt)}</p>
-            <div className="grid grid-cols-3 md:grid-cols-2 gap-2 items-stretch">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 gap-3 items-stretch">
               {pages.map((keep) => (
                 <button
                   key={keep.id}

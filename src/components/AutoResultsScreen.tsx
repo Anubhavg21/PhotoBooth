@@ -234,8 +234,8 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-3 sm:py-6 pb-28 lg:pb-6 flex flex-col gap-3 sm:gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-2 sm:py-6 pb-28 lg:pb-6 flex flex-col gap-2 sm:gap-4">
+      <div className="flex items-center justify-between gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="font-serif text-2xl sm:text-3xl text-[#2A2422]">
             {editingKeep ? 'Reprint page' : duplicatingKeep ? 'Copy this page' : 'New page'}
@@ -266,25 +266,10 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
         </p>
       )}
 
-      <div className="lg:hidden card-paper p-3 space-y-2">
-        <label className="text-sm text-[#6F6560]" htmlFor="page-name-phone">
-          Name this page
-        </label>
-        <input
-          id="page-name-phone"
-          type="text"
-          value={memoryTitle}
-          onChange={(e) => setMemoryTitle(e.target.value)}
-          placeholder="Window light, Maya’s visit…"
-          className="w-full px-3 py-2 font-serif text-xl rounded-[12px] border border-[#2A2422]/10 bg-[#F6F1EA] focus:outline-none"
-        />
-        <p className="text-xs text-[#6F6560]">{pageDate}</p>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-        <div className="lg:col-span-6 xl:col-span-7 lg:sticky lg:top-[4.8rem] flex flex-col items-center">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-6 items-start">
+        <div className="lg:col-span-6 xl:col-span-7 sticky top-[4.35rem] z-20 lg:top-[4.8rem] bg-[#F6F1EA] pb-1 flex flex-col items-center">
           <div
-            className={`relative w-full max-w-[360px] sm:max-w-[420px] bg-[#EFE6DC] p-2 rounded-[14px] border border-[#2A2422]/10 shadow-paper flex items-center justify-center min-h-[120px] ${
+            className={`relative w-full lg:max-w-[420px] bg-[#EFE6DC] p-2 rounded-[14px] border border-[#2A2422]/10 shadow-paper flex items-center justify-center min-h-[42dvh] lg:min-h-[120px] ${
               shareFormat === 'page' ? 'cursor-grab active:cursor-grabbing touch-none' : ''
             }`}
             onPointerDown={(e) => {
@@ -314,8 +299,8 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
                 alt={lookName}
                 className={`w-full h-auto object-contain rounded-[10px] ${
                   shareFormat === 'story' || shareFormat === 'lockscreen'
-                    ? 'max-h-[22vh] lg:max-h-[calc(100vh-220px)]'
-                    : 'max-h-[20vh] lg:max-h-[calc(100vh-220px)]'
+                    ? 'max-h-[46dvh] lg:max-h-[calc(100vh-220px)]'
+                    : 'max-h-[46dvh] lg:max-h-[calc(100vh-220px)]'
                 }`}
               />
             ) : null}
@@ -324,41 +309,6 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
         </div>
 
         <div className="lg:col-span-6 xl:col-span-5 flex flex-col gap-3">
-          <div className="card-paper p-3 sm:p-4 space-y-2">
-            <div className="hidden lg:block space-y-2">
-            <label className="text-sm text-[#6F6560]" htmlFor="page-name">
-              Name this page
-            </label>
-            <input
-              id="page-name"
-              type="text"
-              value={memoryTitle}
-              onChange={(e) => setMemoryTitle(e.target.value)}
-              placeholder="Window light, Maya’s visit…"
-              className="w-full px-3 py-2 font-serif text-xl rounded-[12px] border border-[#2A2422]/10 bg-[#F6F1EA] focus:outline-none"
-            />
-            <p className="text-xs text-[#6F6560]">{pageDate}</p>
-            </div>
-            <label className="text-sm text-[#6F6560]" htmlFor="page-note">
-              A short note
-            </label>
-            <textarea
-              id="page-note"
-              value={pageNote}
-              onChange={(e) => setPageNote(e.target.value.slice(0, 140))}
-              rows={2}
-              placeholder="Kept on this device. Printed on Journal page."
-              className="w-full px-3 py-2 text-sm rounded-[12px] border border-[#2A2422]/10 bg-[#F6F1EA] focus:outline-none resize-none"
-            />
-            <button
-              type="button"
-              onClick={() => setShowDateStamp((v) => !v)}
-              className={`chip ${showDateStamp ? 'chip-active' : ''}`}
-            >
-              {showDateStamp ? 'Date on' : 'Date off'}
-            </button>
-          </div>
-
           <div className="card-paper p-3 space-y-3">
             <div className="grid grid-cols-4 gap-1.5">
               {([
@@ -379,7 +329,7 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
             </div>
 
             {studioTab === 'look' && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 max-h-[28dvh] lg:max-h-none overflow-y-auto pr-0.5">
                 {CURATED_LOOKS.map((look) => (
                   <button
                     key={look.id}
@@ -393,14 +343,14 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
                     }`}
                   >
                     <span className="block text-sm font-semibold text-[#2A2422]">{look.name}</span>
-                    <span className="block text-[11px] text-[#6F6560] mt-1 leading-snug">{look.description}</span>
+                    <span className="hidden lg:block text-[11px] text-[#6F6560] mt-1 leading-snug">{look.description}</span>
                   </button>
                 ))}
               </div>
             )}
 
             {studioTab === 'page' && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 max-h-[28dvh] lg:max-h-none overflow-y-auto pr-0.5">
                 {FRAME_CATALOG.map((frame) => (
                   <button
                     key={frame.id}
@@ -414,7 +364,7 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
                     }`}
                   >
                     <span className="block text-sm font-semibold text-[#2A2422]">{frame.name}</span>
-                    <span className="block text-[11px] text-[#6F6560] mt-1 leading-snug">{frame.desc}</span>
+                    <span className="hidden lg:block text-[11px] text-[#6F6560] mt-1 leading-snug">{frame.desc}</span>
                   </button>
                 ))}
               </div>
@@ -444,6 +394,39 @@ export const AutoResultsScreen: React.FC<AutoResultsScreenProps> = ({
                 </button>
               </div>
             )}
+          </div>
+
+          <div className="card-paper p-3 sm:p-4 space-y-2">
+            <label className="text-sm text-[#6F6560]" htmlFor="page-name">
+              Name this page
+            </label>
+            <input
+              id="page-name"
+              type="text"
+              value={memoryTitle}
+              onChange={(e) => setMemoryTitle(e.target.value)}
+              placeholder="Window light, Maya’s visit…"
+              className="w-full px-3 py-2 font-serif text-xl rounded-[12px] border border-[#2A2422]/10 bg-[#F6F1EA] focus:outline-none"
+            />
+            <p className="text-xs text-[#6F6560]">{pageDate}</p>
+            <label className="text-sm text-[#6F6560]" htmlFor="page-note">
+              A short note
+            </label>
+            <textarea
+              id="page-note"
+              value={pageNote}
+              onChange={(e) => setPageNote(e.target.value.slice(0, 140))}
+              rows={2}
+              placeholder="Kept on this device. Printed on Journal page."
+              className="w-full px-3 py-2 text-sm rounded-[12px] border border-[#2A2422]/10 bg-[#F6F1EA] focus:outline-none resize-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowDateStamp((v) => !v)}
+              className={`chip ${showDateStamp ? 'chip-active' : ''}`}
+            >
+              {showDateStamp ? 'Date on' : 'Date off'}
+            </button>
           </div>
 
           <div className="hidden lg:block card-paper p-4 space-y-2">

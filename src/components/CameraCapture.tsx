@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Camera, SwitchCamera, Play, RotateCcw, Upload, Trash2, AlertCircle, Pause } from 'lucide-react';
+import { Camera, SwitchCamera, Play, RotateCcw, Upload, Trash2, AlertCircle, Pause, ZoomIn } from 'lucide-react';
 import { ShotCount, CountdownDuration, CapturedPhoto } from '../types';
 import { useCamera } from '../hooks/useCamera';
 import { playCountdownBeep, playCameraShutterSound } from '../utils/audio';
@@ -59,7 +59,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
   const isSingleCapturingRef = useRef<boolean>(false);
   const activeFilterRef = useRef<string>(activeLook);
 
-  const { videoRef, state: cameraState, startCamera, stopCamera, switchCamera, captureFrame } = useCamera();
+  const { videoRef, state: cameraState, startCamera, stopCamera, switchCamera, captureFrame, setZoom } = useCamera();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -288,29 +288,38 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
 
   const activeFilterDef = getFilter(activeLook);
   const liveCssFilter = activeFilterDef.cssFilter(85);
+  const previewZoom = cameraState.hardwareZoom ? 1 : cameraState.zoom;
+  const videoTransform = `${cameraState.facingMode === 'user' ? 'scaleX(-1) ' : ''}scale(${previewZoom})`;
+  const showZoomUnavailable = cameraState.isActive && !cameraState.zoomAvailable;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-4 sm:py-6 flex flex-col gap-3 text-[#2A2422]">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="font-serif text-3xl text-[#2A2422]">
+    <div
+      className={`mx-auto text-[#2A2422] ${
+        compactPhone
+          ? 'h-[calc(100dvh-4.35rem)] max-w-5xl px-3 py-2 flex flex-col gap-2 overflow-hidden'
+          : 'max-w-5xl px-4 py-4 sm:py-6 flex flex-col gap-3'
+      }`}
+    >
+      <div className={`flex ${compactPhone ? 'items-center justify-between gap-2' : 'flex-col sm:flex-row sm:items-end justify-between gap-3'}`}>
+        <div className="min-w-0">
+          <h1 className={`font-serif text-[#2A2422] ${compactPhone ? 'text-2xl leading-none' : 'text-3xl'}`}>
             {together ? (person === 1 ? 'Your photos' : 'Their photos') : 'Camera'}
           </h1>
-          <p className="text-sm text-[#6F6560] mt-1">
-            {together
-              ? person === 1
-                ? compactPhone
-                  ? 'Take one or two photos, then pass the phone.'
-                  : 'Take one or two photos, then let the next person add theirs.'
-                : 'Add one or two photos, then make one shared page.'
-              : photos.length === 0
-                ? 'Take 1 to 4 photos, or upload from your gallery.'
-                : photos.length >= shotCount
-                  ? 'These photos are ready. Make the page.'
-                  : `${photos.length} of ${shotCount} ready.`}
-          </p>
+          {!compactPhone && (
+            <p className="text-sm text-[#6F6560] mt-1">
+              {together
+                ? person === 1
+                  ? 'Take one or two photos, then let the next person add theirs.'
+                  : 'Add one or two photos, then make one shared page.'
+                : photos.length === 0
+                  ? 'Take 1 to 4 photos, or upload from your gallery.'
+                  : photos.length >= shotCount
+                    ? 'These photos are ready. Make the page.'
+                    : `${photos.length} of ${shotCount} ready.`}
+            </p>
+          )}
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap justify-end">
           <div className="inline-flex items-center bg-[#EFE6DC] p-1 rounded-[12px]">
             {((together ? [1, 2] : [1, 2, 3, 4]) as ShotCount[]).map((cnt) => (
               <button
@@ -338,7 +347,11 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
         </div>
       </div>
 
-      <div className="relative w-full aspect-[4/3] sm:aspect-[16/10] max-h-[420px] sm:max-h-[520px] bg-[#1C1816] rounded-[14px] overflow-hidden flex items-center justify-center">
+      <div
+        className={`relative w-full bg-[#1C1816] rounded-[14px] overflow-hidden flex items-center justify-center ${
+          compactPhone ? 'flex-1 min-h-0' : 'aspect-[4/3] sm:aspect-[16/10] max-h-[360px] lg:max-h-[420px]'
+        }`}
+      >
         <video
           ref={videoRef}
           autoPlay
@@ -346,7 +359,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
           muted
           style={{
             filter: liveCssFilter,
-            transform: cameraState.facingMode === 'user' ? 'scaleX(-1)' : 'none',
+            transform: videoTransform,
           }}
           className={`w-full h-full object-cover ${cameraState.isActive ? 'opacity-100' : 'opacity-0'}`}
         />
@@ -413,7 +426,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
         )}
 
         {cameraState.isActive && !waitingForPass && (
-          <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+          <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
             {cameraState.hasMultipleCameras && (
               <button
                 onClick={switchCamera}
@@ -426,17 +439,46 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
             )}
           </div>
         )}
+
+        {cameraState.isActive && !waitingForPass && cameraState.zoomAvailable && (
+          <div className="absolute left-3 right-3 bottom-3 z-20 flex items-center gap-2 rounded-[12px] bg-[#1C1816]/72 px-3 py-2">
+            <ZoomIn className="w-4 h-4 text-[#FFFCF8] shrink-0" />
+            <input
+              type="range"
+              min={cameraState.zoomMin}
+              max={cameraState.zoomMax}
+              step={cameraState.zoomStep}
+              value={cameraState.zoom}
+              disabled={isCountingDown || isAutoSequence}
+              onChange={(e) => {
+                void setZoom(Number(e.target.value));
+              }}
+              aria-label="Camera zoom"
+              className="flex-1 accent-[#FFFCF8]"
+            />
+            <span className="text-xs font-semibold text-[#FFFCF8] w-10 text-right">
+              {cameraState.zoom.toFixed(1)}x
+            </span>
+          </div>
+        )}
+
+        {showZoomUnavailable && (
+          <p className="absolute left-3 right-3 bottom-3 z-20 text-center text-xs text-[#FFFCF8] bg-[#1C1816]/72 rounded-[12px] px-3 py-2">
+            This camera cannot zoom.
+          </p>
+        )}
       </div>
 
-      <div className="card-paper p-3">
-        <p className="text-sm text-[#6F6560] mb-2">Look</p>
-        <div className="flex items-center gap-2 flex-wrap">
+      <div className={compactPhone ? 'shrink-0 order-4' : 'card-paper p-3'}>
+        {!compactPhone && <p className="text-sm text-[#6F6560] mb-2">Look</p>}
+        <div className={`flex items-center gap-2 ${compactPhone ? 'overflow-x-auto no-scrollbar pb-0.5' : 'flex-wrap'}`}>
+          {compactPhone && <span className="text-xs text-[#6F6560] shrink-0">Look</span>}
           {CURATED_LOOKS.map((look) => (
             <button
               key={look.id}
               onClick={() => handleSelectLook(look.id)}
               disabled={isAutoSequence}
-              className={`chip ${activeLook === look.id ? 'chip-active' : ''}`}
+              className={`chip shrink-0 ${activeLook === look.id ? 'chip-active' : ''}`}
             >
               {look.name}
             </button>
@@ -444,7 +486,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
         </div>
       </div>
 
-      <div className="card-paper p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className={`${compactPhone ? 'shrink-0 order-3' : 'card-paper p-4'} flex flex-col sm:flex-row items-center justify-between gap-2`}>
         <div className="flex items-center gap-2">
           <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*" multiple className="hidden" />
           {(cameraState.isActive || photos.length > 0) && (
@@ -465,7 +507,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-center gap-2 flex-wrap">
+        <div className="flex items-center justify-center gap-2 flex-wrap w-full sm:w-auto">
           {isAutoSequence ? (
             <button onClick={stopAutoMultiShotSequence} className="btn-secondary">
               <Pause className="w-4 h-4" />
@@ -474,11 +516,11 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
           ) : photos.length === 0 ? (
             cameraState.isActive ? (
               <>
-                <button onClick={startAutoMultiShotSequence} disabled={isCountingDown} className="btn-primary">
+                <button onClick={startAutoMultiShotSequence} disabled={isCountingDown} className="btn-primary flex-1 sm:flex-none">
                   <Play className="w-4 h-4" />
                   Take {shotCount} {shotCount === 1 ? 'photo' : 'photos'}
                 </button>
-                <button onClick={snapSinglePhoto} disabled={isCountingDown} className="btn-secondary">
+                <button onClick={snapSinglePhoto} disabled={isCountingDown} className="btn-secondary flex-1 sm:flex-none">
                   <Camera className="w-4 h-4" />
                   Take one
                 </button>
@@ -496,11 +538,11 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
             )
           ) : (
             <>
-              <button onClick={() => onSessionComplete(photos)} className="btn-primary" disabled={waitingForPass}>
+              <button onClick={() => onSessionComplete(photos)} className="btn-primary flex-1 sm:flex-none" disabled={waitingForPass}>
                 Make the page
               </button>
               {photos.length < MAX_SHOTS && !waitingForPass && (
-                <button onClick={snapSinglePhoto} disabled={isCountingDown || !cameraState.isActive} className="btn-secondary">
+                <button onClick={snapSinglePhoto} disabled={isCountingDown || !cameraState.isActive} className="btn-secondary flex-1 sm:flex-none">
                   <Camera className="w-4 h-4" />
                   Take another
                 </button>
@@ -509,38 +551,46 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({
           )}
         </div>
 
-        {!together && (
+        {!together && !compactPhone && (
           <button onClick={() => onUseSamplePhotos(shotCount)} className="btn-text text-sm">
             Use sample photos
           </button>
         )}
       </div>
 
-      <div className="card-paper p-4">
-        <p className="text-sm text-[#6F6560] mb-3">Photos ({photos.length})</p>
-        <div className="flex flex-wrap gap-2.5 items-center">
-          {photos.map((photo, idx) => (
-            <div key={photo.id} className="relative w-20 h-24 rounded-[12px] overflow-hidden bg-[#E8DDD4]">
-              <img
-                src={photo.originalDataUrl}
-                alt={`Photo ${idx + 1}`}
-                style={{ filter: getFilter(photo.filterId).cssFilter(photo.filterIntensity) }}
-                className="w-full h-full object-cover"
-              />
-              <button
-                onClick={() => deletePhoto(photo.id)}
-                disabled={isAutoSequence}
-                className="absolute top-1 right-1 w-6 h-6 rounded-full bg-[#2A2422] text-white flex items-center justify-center"
-              >
-                <Trash2 className="w-3 h-3" />
-              </button>
-            </div>
-          ))}
-          {photos.length === 0 && (
-            <p className="w-full py-3 text-center text-sm text-[#6F6560]">No photos yet.</p>
-          )}
+      {compactPhone && !together && (
+        <button onClick={() => onUseSamplePhotos(shotCount)} className="btn-text text-sm order-5 self-center">
+          Use sample photos
+        </button>
+      )}
+
+      {(!compactPhone || photos.length > 0) && (
+        <div className={`${compactPhone ? 'shrink-0 order-6' : 'card-paper p-4'}`}>
+          {!compactPhone && <p className="text-sm text-[#6F6560] mb-3">Photos ({photos.length})</p>}
+          <div className="flex flex-wrap gap-2.5 items-center">
+            {photos.map((photo, idx) => (
+              <div key={photo.id} className={`relative rounded-[12px] overflow-hidden bg-[#E8DDD4] ${compactPhone ? 'w-12 h-14' : 'w-20 h-24'}`}>
+                <img
+                  src={photo.originalDataUrl}
+                  alt={`Photo ${idx + 1}`}
+                  style={{ filter: getFilter(photo.filterId).cssFilter(photo.filterIntensity) }}
+                  className="w-full h-full object-cover"
+                />
+                <button
+                  onClick={() => deletePhoto(photo.id)}
+                  disabled={isAutoSequence}
+                  className="absolute top-1 right-1 w-6 h-6 rounded-full bg-[#2A2422] text-white flex items-center justify-center"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+            {photos.length === 0 && (
+              <p className="w-full py-3 text-center text-sm text-[#6F6560]">No photos yet.</p>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

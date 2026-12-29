@@ -78,7 +78,7 @@ export const AlbumBook: React.FC<AlbumBookProps> = ({ keeps, albumName, onBack, 
               <img
                 src={featured.imageDataUrl}
                 alt={featured.memoryTitle}
-                className="w-auto max-w-[min(72vw,280px)] max-h-[46vh] object-contain rounded-[12px] bg-[#F6F1EA] shadow-paper"
+                className="w-auto max-w-[min(88vw,340px)] max-h-[58dvh] sm:max-w-[min(72vw,280px)] sm:max-h-[46vh] object-contain rounded-[12px] bg-[#F6F1EA] shadow-paper"
               />
             )}
             {featured && (
@@ -93,7 +93,7 @@ export const AlbumBook: React.FC<AlbumBookProps> = ({ keeps, albumName, onBack, 
             <img
               src={current.imageDataUrl}
               alt={current.memoryTitle}
-              className="w-auto max-w-full max-h-[62vh] object-contain rounded-[12px] bg-[#F6F1EA] shadow-paper"
+              className="w-auto max-w-full max-h-[68dvh] sm:max-h-[62vh] object-contain rounded-[12px] bg-[#F6F1EA] shadow-paper"
             />
             <p className="font-serif text-2xl text-[#2A2422] text-center break-words">{current.memoryTitle}</p>
             <p className="text-xs text-[#6F6560]">{displayDate(current.createdAt)}</p>

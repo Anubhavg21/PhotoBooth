@@ -197,7 +197,7 @@ export const OpenedPage: React.FC<OpenedPageProps> = ({
               <img
                 src={keep.imageDataUrl}
                 alt={keep.memoryTitle}
-                className="w-full max-h-[22vh] sm:max-h-[24vh] object-contain rounded-[12px] bg-white"
+                className="w-full max-h-[68dvh] lg:max-h-[70vh] object-contain rounded-[12px] bg-white"
               />
               <div className="flex items-center gap-2">
                 <button onClick={onDownload} className="btn-primary flex-1">

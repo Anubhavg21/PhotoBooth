@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 
 const CAMERA_FACING_STORAGE_KEY = 'click_keep_camera_facing_v1';
+const DIGITAL_ZOOM_MAX = 3;
 
 function getStoredFacingMode(): 'user' | 'environment' {
   if (typeof window === 'undefined') return 'user';
@@ -22,6 +23,21 @@ function saveFacingMode(mode: 'user' | 'environment'): void {
   }
 }
 
+type ZoomCapability = { min: number; max: number; step?: number };
+
+function readZoomCapability(track: MediaStreamTrack | undefined): ZoomCapability | null {
+  if (!track?.getCapabilities) return null;
+  try {
+    const caps = track.getCapabilities() as MediaTrackCapabilities & { zoom?: ZoomCapability };
+    const zoom = caps.zoom;
+    if (!zoom || typeof zoom.min !== 'number' || typeof zoom.max !== 'number') return null;
+    if (zoom.max <= zoom.min) return null;
+    return zoom;
+  } catch {
+    return null;
+  }
+}
+
 export interface CameraState {
   isActive: boolean;
   isLoading: boolean;
@@ -30,6 +46,12 @@ export interface CameraState {
   hasMultipleCameras: boolean;
   captureWidth: number;
   captureHeight: number;
+  zoom: number;
+  zoomMin: number;
+  zoomMax: number;
+  zoomStep: number;
+  hardwareZoom: boolean;
+  zoomAvailable: boolean;
 }
 
 const RESOLUTION_LADDER: Array<{ width: number; height: number }> = [
@@ -39,10 +61,21 @@ const RESOLUTION_LADDER: Array<{ width: number; height: number }> = [
   { width: 640, height: 480 },
 ];
 
+const IDLE_ZOOM = {
+  zoom: 1,
+  zoomMin: 1,
+  zoomMax: 1,
+  zoomStep: 0.1,
+  hardwareZoom: false,
+  zoomAvailable: false,
+};
+
 export function useCamera() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const facingModeRef = useRef<'user' | 'environment'>(getStoredFacingMode());
+  const hardwareZoomRef = useRef(false);
+  const zoomRef = useRef(1);
 
   const [state, setState] = useState<CameraState>({
     isActive: false,
@@ -52,6 +85,7 @@ export function useCamera() {
     hasMultipleCameras: false,
     captureWidth: 0,
     captureHeight: 0,
+    ...IDLE_ZOOM,
   });
 
   const checkDevices = useCallback(async () => {
@@ -73,7 +107,16 @@ export function useCamera() {
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
-    setState((prev) => ({ ...prev, isActive: false, isLoading: false, captureWidth: 0, captureHeight: 0 }));
+    hardwareZoomRef.current = false;
+    zoomRef.current = 1;
+    setState((prev) => ({
+      ...prev,
+      isActive: false,
+      isLoading: false,
+      captureWidth: 0,
+      captureHeight: 0,
+      ...IDLE_ZOOM,
+    }));
   }, []);
 
   const startCamera = useCallback(
@@ -157,7 +200,7 @@ export function useCamera() {
         streamRef.current = stream;
 
         const videoTrack = stream.getVideoTracks()[0];
-        const settings = videoTrack?.getSettings?.();
+        const settings = videoTrack?.getSettings?.() as MediaTrackSettings & { zoom?: number };
         const actualFacing: 'user' | 'environment' =
           settings?.facingMode === 'environment'
             ? 'environment'
@@ -175,6 +218,16 @@ export function useCamera() {
 
         const captureWidth = settings?.width || videoRef.current?.videoWidth || 0;
         const captureHeight = settings?.height || videoRef.current?.videoHeight || 0;
+        const zoomCap = readZoomCapability(videoTrack);
+        const hardwareZoom = Boolean(zoomCap);
+        hardwareZoomRef.current = hardwareZoom;
+        const zoomMin = hardwareZoom ? zoomCap!.min : 1;
+        const zoomMax = hardwareZoom ? zoomCap!.max : DIGITAL_ZOOM_MAX;
+        const zoomStep = hardwareZoom ? zoomCap!.step || 0.1 : 0.1;
+        const startZoom = hardwareZoom
+          ? Math.min(zoomMax, Math.max(zoomMin, settings?.zoom ?? zoomMin))
+          : 1;
+        zoomRef.current = startZoom;
 
         setState((prev) => ({
           ...prev,
@@ -184,6 +237,12 @@ export function useCamera() {
           facingMode: actualFacing,
           captureWidth,
           captureHeight,
+          zoom: startZoom,
+          zoomMin,
+          zoomMax,
+          zoomStep,
+          hardwareZoom,
+          zoomAvailable: true,
         }));
 
         await checkDevices();
@@ -200,11 +259,14 @@ export function useCamera() {
           message = 'Could not switch to that camera. Try again, or upload photos.';
         }
 
+        hardwareZoomRef.current = false;
+        zoomRef.current = 1;
         setState((prev) => ({
           ...prev,
           isActive: false,
           isLoading: false,
           error: message,
+          ...IDLE_ZOOM,
         }));
       }
     },
@@ -215,6 +277,42 @@ export function useCamera() {
     const nextFacing = facingModeRef.current === 'user' ? 'environment' : 'user';
     await startCamera(nextFacing, true);
   }, [startCamera]);
+
+  const setZoom = useCallback(async (nextZoom: number) => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+
+    if (hardwareZoomRef.current) {
+      const zoomCap = readZoomCapability(track);
+      if (!zoomCap) return;
+      const clamped = Math.min(zoomCap.max, Math.max(zoomCap.min, nextZoom));
+      try {
+        await track.applyConstraints({
+          advanced: [{ zoom: clamped } as MediaTrackConstraintSet],
+        });
+        zoomRef.current = clamped;
+        setState((prev) => ({ ...prev, zoom: clamped }));
+      } catch {
+        hardwareZoomRef.current = false;
+        const digital = Math.min(DIGITAL_ZOOM_MAX, Math.max(1, nextZoom > 1 ? nextZoom : 1));
+        zoomRef.current = digital;
+        setState((prev) => ({
+          ...prev,
+          hardwareZoom: false,
+          zoomAvailable: true,
+          zoomMin: 1,
+          zoomMax: DIGITAL_ZOOM_MAX,
+          zoomStep: 0.1,
+          zoom: digital,
+        }));
+      }
+      return;
+    }
+
+    const digital = Math.min(DIGITAL_ZOOM_MAX, Math.max(1, nextZoom));
+    zoomRef.current = digital;
+    setState((prev) => ({ ...prev, zoom: digital }));
+  }, []);
 
   const captureFrame = useCallback((): string | null => {
     const video = videoRef.current;
@@ -232,12 +330,18 @@ export function useCamera() {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
+    const digitalZoom = hardwareZoomRef.current ? 1 : Math.max(1, zoomRef.current);
+    const srcW = width / digitalZoom;
+    const srcH = height / digitalZoom;
+    const srcX = (width - srcW) / 2;
+    const srcY = (height - srcH) / 2;
+
     if (facingModeRef.current === 'user') {
       ctx.translate(width, 0);
       ctx.scale(-1, 1);
     }
 
-    ctx.drawImage(video, 0, 0, width, height);
+    ctx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, width, height);
     return canvas.toDataURL('image/jpeg', 0.98);
   }, [state.isActive]);
 
@@ -254,5 +358,6 @@ export function useCamera() {
     stopCamera,
     switchCamera,
     captureFrame,
+    setZoom,
   };
 }
