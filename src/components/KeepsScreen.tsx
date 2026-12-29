@@ -31,8 +31,10 @@ import { renderStoryFromImage, shareCaption } from '../utils/shareKit';
 import { AlbumGallery } from './AlbumGallery';
 import { AlbumBook } from './AlbumBook';
 import { YearBook } from './YearBook';
+import { MonthAlbum, defaultMonthKey } from './MonthAlbum';
 import { PairSpread } from './PairSpread';
 import { OpenedPage, reprintAfterSwap } from './OpenedPage';
+import { downloadAlbumCopy } from '../utils/albumCopy';
 import { displayDate, monthKey, monthLabel } from '../utils/memoryTitle';
 import { renderMonthAlbum } from '../utils/monthAlbum';
 import { clearAlbumPin, hasAlbumPin, setAlbumPin, unlockAlbum } from '../utils/albumLock';
@@ -101,6 +103,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
   const [pinConfirm, setPinConfirm] = useState('');
   const [pinReady, setPinReady] = useState(() => hasAlbumPin());
   const [bookOpen, setBookOpen] = useState(false);
+  const [monthOpen, setMonthOpen] = useState(false);
   const [yearOpen, setYearOpen] = useState<number | null>(null);
   const [pairOpen, setPairOpen] = useState(false);
   const [undoPartner, setUndoPartner] = useState<Keep | null>(null);
@@ -113,6 +116,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
   const [reminderPrefs, setReminderPrefs] = useState(() => getQuietReminderPrefs());
   const [reminderTime, setReminderTime] = useState(() => reminderTimeValue());
   const restoreInputRef = useRef<HTMLInputElement>(null);
+  const carePanelRef = useRef<HTMLDivElement>(null);
 
   const refresh = async () => {
     const next = await listKeeps();
@@ -200,7 +204,9 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
   const unpairedPages = selected
     ? living.filter((keep) => keep.id !== selected.id && !keep.pairId)
     : [];
-  const overlayOpen = Boolean(selected || bookOpen || yearOpen || pairOpen || onThisDayListOpen || asideListOpen);
+  const overlayOpen = Boolean(selected || bookOpen || monthOpen || yearOpen || pairOpen || onThisDayListOpen || asideListOpen);
+  const placesLeft = Math.max(0, MAX_KEEPS - keeps.length);
+  const monthViewKey = defaultMonthKey(living);
 
   const openKeep = (keep: Keep, fromDay = false) => {
     setFromOnThisDay(fromDay);
@@ -219,20 +225,22 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
     onPageOpenChange(overlayOpen);
   }, [selected, overlayOpen, onPageOpenChange]);
 
+  useEffect(() => {
+    if (!showCare) return;
+    carePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [showCare]);
+
   const closeOpenedPage = () => {
     setSelected(null);
     setFromOnThisDay(false);
   };
 
   const handleBackup = async () => {
-    const current = await listKeeps();
-    if (current.length === 0) {
+    const result = await downloadAlbumCopy();
+    if (result === 'empty') {
       showNotice('Keep a page first, then save a copy of the album.');
       return;
     }
-    const stamp = new Date().toISOString().slice(0, 10);
-    const blob = new Blob([JSON.stringify(buildAlbumBackup(current))], { type: 'application/json' });
-    triggerBlobDownload(blob, `kept-album-${stamp}.json`);
     showNotice('Album copy downloaded. Keep that file somewhere safe.');
   };
 
@@ -643,6 +651,45 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
     }
   };
 
+  const onThisDayBlock =
+    living.length > 0 && onThisDayPages.length === 1 && onThisDay ? (
+      <button
+        type="button"
+        onClick={() => openKeep(onThisDay, true)}
+        className="card-paper p-3 flex items-center gap-3 text-left cursor-pointer"
+      >
+        <img
+          src={onThisDay.imageDataUrl}
+          alt=""
+          className="w-24 h-[7.5rem] sm:w-20 sm:h-24 object-cover rounded-[10px] bg-[#E8DDD4]"
+        />
+        <div>
+          <p className="text-xs text-[#6F6560]">On this day</p>
+          <p className="font-serif text-lg text-[#2A2422]">{onThisDay.memoryTitle}</p>
+          <p className="text-xs text-[#6F6560]">{displayDate(onThisDay.createdAt)}</p>
+        </div>
+      </button>
+    ) : living.length > 0 && onThisDayPages.length > 1 ? (
+      <button
+        type="button"
+        onClick={() => setOnThisDayListOpen(true)}
+        className="card-paper p-3 flex items-center gap-3 text-left cursor-pointer"
+      >
+        <img
+          src={onThisDayPages[0].imageDataUrl}
+          alt=""
+          className="w-24 h-[7.5rem] sm:w-20 sm:h-24 object-cover rounded-[10px] bg-[#E8DDD4]"
+        />
+        <div>
+          <p className="text-xs text-[#6F6560]">On this day</p>
+          <p className="font-serif text-lg text-[#2A2422]">
+            {onThisDayPages.length} pages from this day
+          </p>
+          <p className="text-xs text-[#6F6560]">Open the list by year</p>
+        </div>
+      </button>
+    ) : null;
+
   const receiveCopy =
     pendingReceive?.kind === 'page'
       ? {
@@ -667,7 +714,7 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
       />
 
       <div className={overlayOpen ? 'hidden' : 'contents'}>
-      <div className="order-1 md:order-none flex items-end justify-between gap-3">
+      <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="font-serif text-3xl sm:text-4xl text-[#2A2422] break-words">{albumName || 'Album'}</h1>
           <p className="text-sm text-[#6F6560] mt-1">
@@ -685,14 +732,246 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
         )}
       </div>
 
-      {keeps.length >= MAX_KEEPS - 2 && (
-        <p className="order-1 md:order-none text-sm text-[#9C3D3D] card-paper px-4 py-3">
-          This album holds {MAX_KEEPS} pages. Save a copy before it fills. A new page cannot be kept until there is room.
-        </p>
+      {notice && !overlayOpen && (
+        <div className="flex items-center justify-center gap-3 text-center text-sm text-[#2A2422] bg-[#E7C8C4]/50 py-2 px-3 rounded-[12px]">
+          <p>{notice}</p>
+          {undoKeep && notice === 'Page removed.' && (
+            <button type="button" onClick={handleUndoDelete} className="underline underline-offset-2 cursor-pointer">
+              Undo
+            </button>
+          )}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="py-20 flex flex-col items-center gap-3">
+          <div className="w-8 h-8 rounded-full border-2 border-[#E7C8C4] border-t-[#2A2422] animate-spin" />
+          <p className="text-sm text-[#6F6560]">Opening your album…</p>
+        </div>
+      ) : living.length === 0 && keeps.length === 0 ? (
+        <div className="card-paper p-8 sm:p-10 text-center flex flex-col items-center gap-4">
+          <div className="flex items-end justify-center gap-2 mb-1">
+            {[0, 2, 1].map((seed, idx) => (
+              <div
+                key={seed}
+                className="w-16 sm:w-20 bg-[#FFFCF8] p-1 pb-2 rounded-[10px] shadow-paper border border-[#2A2422]/10"
+                style={{ transform: `rotate(${idx === 0 ? -6 : idx === 2 ? 5 : 0}deg)` }}
+              >
+                <img src={createSamplePhoto(seed)} alt="" className="w-full aspect-[4/5] object-cover rounded-[8px]" />
+              </div>
+            ))}
+          </div>
+          <p className="font-serif text-2xl text-[#2A2422]">Your album is empty</p>
+          <p className="text-sm text-[#6F6560] max-w-sm">
+            Three steps: make a page, keep it, open it later. Nothing is uploaded.
+          </p>
+          <p className="font-serif text-lg text-[#2A2422]">{prompt}</p>
+          <button type="button" onClick={onMakeTodayPage} className="btn-secondary">
+            Make this page
+          </button>
+          {firstRun && (
+            <ol className="text-left text-sm text-[#6F6560] space-y-1 max-w-sm">
+              <li>1. Use sample photos, or take your own.</li>
+              <li>2. Name the page and keep it.</li>
+              <li>3. Open it again from this album.</li>
+            </ol>
+          )}
+          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+            <button onClick={onUseSample} className="btn-primary">
+              Use sample photos
+            </button>
+          </div>
+          <button type="button" onClick={onTogether} className="btn-text text-sm">
+            Two of us
+          </button>
+          <button
+            type="button"
+            onClick={() => restoreInputRef.current?.click()}
+            className="text-sm text-[#6F6560] underline underline-offset-2 cursor-pointer"
+          >
+            Receive a page or album
+          </button>
+        </div>
+      ) : living.length === 0 ? (
+        <div className="card-paper p-8 text-center text-sm text-[#6F6560]">
+          Pages put aside are in Album care. They stay on this device.
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="card-paper p-8 text-center text-sm text-[#6F6560]">No pages match that search.</div>
+      ) : !overlayOpen ? (
+        <AlbumGallery keeps={filtered} view={albumView} onOpen={openKeep} belowFeatured={onThisDayBlock} />
+      ) : null}
+
+      {filtered.length === 0 && onThisDayBlock}
+
+      <div className="flex flex-col gap-5">
+      {prompt && !overlayOpen && keeps.length > 0 && (
+        <div className="card-paper p-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+          <div>
+            <p className="text-xs text-[#6F6560]">Today</p>
+            <p className="font-serif text-xl text-[#2A2422] mt-1">{prompt}</p>
+          </div>
+          <button type="button" onClick={onMakeTodayPage} className="btn-secondary text-sm self-start sm:self-auto">
+            Make this page
+          </button>
+        </div>
+      )}
+
+      {showWeekRecap && (
+        <button
+          type="button"
+          onClick={() => onOpenRecap(weekKeeps.slice(0, 6).map((keep) => keep.id))}
+          className="card-paper p-4 text-left cursor-pointer"
+        >
+          <p className="text-xs text-[#6F6560]">Sunday recap</p>
+          <p className="font-serif text-xl text-[#2A2422] mt-1">
+            {weekKeeps.length} pages kept. Make the Sunday recap.
+          </p>
+        </button>
+      )}
+
+      {lastSevenDays.length > 0 && !overlayOpen && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-[#6F6560]">This week</p>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+            {lastSevenDays.map((keep) => (
+              <button
+                key={keep.id}
+                type="button"
+                onClick={() => openKeep(keep)}
+                className="shrink-0 w-[148px] sm:w-[104px] text-left cursor-pointer"
+              >
+                <img
+                  src={keep.imageDataUrl}
+                  alt=""
+                  className="w-full aspect-[4/5] object-cover rounded-[10px] bg-[#E8DDD4] border border-[#2A2422]/10"
+                />
+                <p className="mt-1 text-[11px] leading-snug text-[#2A2422] line-clamp-2 break-words">{keep.memoryTitle}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {openAgain && (
+        <button
+          type="button"
+          onClick={() => openKeep(openAgain.keep)}
+          className="card-paper p-3 flex items-center gap-3 text-left cursor-pointer"
+        >
+          <img
+            src={openAgain.keep.imageDataUrl}
+            alt=""
+            className="w-24 h-[7.5rem] sm:w-16 sm:h-20 object-cover rounded-[10px] bg-[#E8DDD4]"
+          />
+          <div>
+            <p className="text-xs text-[#6F6560]">{openAgain.label}</p>
+            <p className="font-serif text-lg text-[#2A2422]">{openAgain.keep.memoryTitle}</p>
+            <p className="text-xs text-[#6F6560]">{displayDate(openAgain.keep.createdAt)}</p>
+          </div>
+        </button>
+      )}
+      </div>
+
+      {living.length > 0 && !overlayOpen && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-2">
+            {monthViewKey && (
+              <button type="button" onClick={() => setMonthOpen(true)} className="btn-secondary text-sm">
+                This month
+              </button>
+            )}
+            <button type="button" onClick={() => setBookOpen(true)} className="btn-secondary text-sm">
+              Open as a book
+            </button>
+            {boundYears.map((year) => (
+              <button
+                key={year}
+                type="button"
+                onClick={() => setYearOpen(year)}
+                className="btn-secondary text-sm"
+              >
+                {year}, bound
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="inline-flex items-center bg-[#EFE6DC] p-1 rounded-[12px] self-start">
+              <button
+                type="button"
+                onClick={() => setAlbumView('2d')}
+                className={`chip ${albumView === '2d' ? 'chip-active' : ''}`}
+              >
+                Cards
+              </button>
+              <button
+                type="button"
+                onClick={() => setAlbumView('3d')}
+                className={`chip ${albumView === '3d' ? 'chip-active' : ''}`}
+              >
+                Stand-up
+              </button>
+            </div>
+            <label className="relative flex-1">
+              <Search className="w-4 h-4 text-[#6F6560] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Find a page or month"
+                className="w-full pl-9 pr-3 py-2.5 rounded-[12px] bg-[#FFFCF8] border border-[#2A2422]/10 text-sm focus:outline-none"
+              />
+            </label>
+          </div>
+          {months.length > 1 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setMonthFilter(null)}
+                className={`chip ${!monthFilter ? 'chip-active' : ''}`}
+              >
+                All months
+              </button>
+              {months.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setMonthFilter(monthFilter === key ? null : key)}
+                  className={`chip ${monthFilter === key ? 'chip-active' : ''}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {keeps.length >= MAX_KEEPS - 8 && (
+        <div className="text-sm text-[#9C3D3D] card-paper px-4 py-3 flex flex-col gap-3">
+          <p>
+            {placesLeft === 0
+              ? `This album holds ${MAX_KEEPS} pages. Keep a copy, then remove a page before keeping another. Pages already kept stay on this device.`
+              : `${placesLeft} ${placesLeft === 1 ? 'place' : 'places'} left in this album. Pages live only on this device. Keep a copy before it fills.`}
+          </p>
+          <button type="button" onClick={() => handleBackup().catch(() => undefined)} className="btn-secondary text-sm self-start">
+            Keep a copy
+          </button>
+        </div>
+      )}
+
+      {showInstallHint && (
+        <div className="card-paper p-4 flex items-start justify-between gap-3">
+          <p className="text-sm text-[#6F6560]">
+            Add Kept to your home screen if you want the album one tap away.
+          </p>
+          <button type="button" onClick={dismissInstallHint} className="btn-text text-sm shrink-0">
+            Close
+          </button>
+        </div>
       )}
 
       {showCare && (
-        <div className="order-1 md:order-none card-paper p-4 flex flex-col gap-4">
+        <div ref={carePanelRef} className="card-paper p-4 flex flex-col gap-4">
           <p className="text-sm text-[#6F6560]">
             Pages live in this browser. Keep a copy if you want to bring them back later.
           </p>
@@ -816,269 +1095,8 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
         </div>
       )}
 
-      {showInstallHint && (
-        <div className="order-1 md:order-none card-paper p-4 flex items-start justify-between gap-3">
-          <p className="text-sm text-[#6F6560]">
-            Add Kept to your home screen if you want the album one tap away.
-          </p>
-          <button type="button" onClick={dismissInstallHint} className="btn-text text-sm shrink-0">
-            Close
-          </button>
-        </div>
-      )}
-
-      <div className="order-4 md:order-none flex flex-col gap-5">
-      {onThisDayPages.length === 1 && onThisDay && (
-        <button
-          type="button"
-          onClick={() => openKeep(onThisDay, true)}
-          className="card-paper p-3 flex items-center gap-3 text-left cursor-pointer"
-        >
-          <img
-            src={onThisDay.imageDataUrl}
-            alt=""
-            className="w-24 h-[7.5rem] sm:w-16 sm:h-20 object-cover rounded-[10px] bg-[#E8DDD4]"
-          />
-          <div>
-            <p className="text-xs text-[#6F6560]">On this day</p>
-            <p className="font-serif text-lg text-[#2A2422]">{onThisDay.memoryTitle}</p>
-            <p className="text-xs text-[#6F6560]">{displayDate(onThisDay.createdAt)}</p>
-          </div>
-        </button>
-      )}
-
-      {onThisDayPages.length > 1 && (
-        <button
-          type="button"
-          onClick={() => setOnThisDayListOpen(true)}
-          className="card-paper p-3 flex items-center gap-3 text-left cursor-pointer"
-        >
-          <img
-            src={onThisDayPages[0].imageDataUrl}
-            alt=""
-            className="w-24 h-[7.5rem] sm:w-16 sm:h-20 object-cover rounded-[10px] bg-[#E8DDD4]"
-          />
-          <div>
-            <p className="text-xs text-[#6F6560]">On this day</p>
-            <p className="font-serif text-lg text-[#2A2422]">
-              {onThisDayPages.length} pages from this day
-            </p>
-            <p className="text-xs text-[#6F6560]">Open the list by year</p>
-          </div>
-        </button>
-      )}
-
-      {prompt && !overlayOpen && keeps.length > 0 && (
-        <div className="card-paper p-4 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-          <div>
-            <p className="text-xs text-[#6F6560]">Today</p>
-            <p className="font-serif text-xl text-[#2A2422] mt-1">{prompt}</p>
-          </div>
-          <button type="button" onClick={onMakeTodayPage} className="btn-secondary text-sm self-start sm:self-auto">
-            Make this page
-          </button>
-        </div>
-      )}
-
-      {showWeekRecap && (
-        <button
-          type="button"
-          onClick={() => onOpenRecap(weekKeeps.slice(0, 6).map((keep) => keep.id))}
-          className="card-paper p-4 text-left cursor-pointer"
-        >
-          <p className="text-xs text-[#6F6560]">Sunday recap</p>
-          <p className="font-serif text-xl text-[#2A2422] mt-1">
-            {weekKeeps.length} pages kept. Make the Sunday recap.
-          </p>
-        </button>
-      )}
-
-      {lastSevenDays.length > 0 && !overlayOpen && (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-[#6F6560]">This week</p>
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            {lastSevenDays.map((keep) => (
-              <button
-                key={keep.id}
-                type="button"
-                onClick={() => openKeep(keep)}
-                className="shrink-0 w-[148px] sm:w-[104px] text-left cursor-pointer"
-              >
-                <img
-                  src={keep.imageDataUrl}
-                  alt=""
-                  className="w-full aspect-[4/5] object-cover rounded-[10px] bg-[#E8DDD4] border border-[#2A2422]/10"
-                />
-                <p className="mt-1 text-[11px] leading-snug text-[#2A2422] line-clamp-2 break-words">{keep.memoryTitle}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {openAgain && (
-        <button
-          type="button"
-          onClick={() => openKeep(openAgain.keep)}
-          className="card-paper p-3 flex items-center gap-3 text-left cursor-pointer"
-        >
-          <img
-            src={openAgain.keep.imageDataUrl}
-            alt=""
-            className="w-24 h-[7.5rem] sm:w-16 sm:h-20 object-cover rounded-[10px] bg-[#E8DDD4]"
-          />
-          <div>
-            <p className="text-xs text-[#6F6560]">{openAgain.label}</p>
-            <p className="font-serif text-lg text-[#2A2422]">{openAgain.keep.memoryTitle}</p>
-            <p className="text-xs text-[#6F6560]">{displayDate(openAgain.keep.createdAt)}</p>
-          </div>
-        </button>
-      )}
-
-      </div>
-
       {living.length > 0 && !overlayOpen && (
-        <div className="order-3 md:order-none flex flex-col gap-3">
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setBookOpen(true)} className="btn-secondary text-sm">
-              Open as a book
-            </button>
-            {boundYears.map((year) => (
-              <button
-                key={year}
-                type="button"
-                onClick={() => setYearOpen(year)}
-                className="btn-secondary text-sm"
-              >
-                {year}, bound
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <div className="inline-flex items-center bg-[#EFE6DC] p-1 rounded-[12px] self-start">
-              <button
-                type="button"
-                onClick={() => setAlbumView('2d')}
-                className={`chip ${albumView === '2d' ? 'chip-active' : ''}`}
-              >
-                Cards
-              </button>
-              <button
-                type="button"
-                onClick={() => setAlbumView('3d')}
-                className={`chip ${albumView === '3d' ? 'chip-active' : ''}`}
-              >
-                Stand-up
-              </button>
-            </div>
-            <label className="relative flex-1">
-              <Search className="w-4 h-4 text-[#6F6560] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Find a page or month"
-                className="w-full pl-9 pr-3 py-2.5 rounded-[12px] bg-[#FFFCF8] border border-[#2A2422]/10 text-sm focus:outline-none"
-              />
-            </label>
-          </div>
-          {months.length > 1 && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setMonthFilter(null)}
-                className={`chip ${!monthFilter ? 'chip-active' : ''}`}
-              >
-                All months
-              </button>
-              {months.map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setMonthFilter(monthFilter === key ? null : key)}
-                  className={`chip ${monthFilter === key ? 'chip-active' : ''}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {notice && !overlayOpen && (
-        <div className="order-2 md:order-none flex items-center justify-center gap-3 text-center text-sm text-[#2A2422] bg-[#E7C8C4]/50 py-2 px-3 rounded-[12px]">
-          <p>{notice}</p>
-          {undoKeep && notice === 'Page removed.' && (
-            <button type="button" onClick={handleUndoDelete} className="underline underline-offset-2 cursor-pointer">
-              Undo
-            </button>
-          )}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="order-2 md:order-none py-20 flex flex-col items-center gap-3">
-          <div className="w-8 h-8 rounded-full border-2 border-[#E7C8C4] border-t-[#2A2422] animate-spin" />
-          <p className="text-sm text-[#6F6560]">Opening your album…</p>
-        </div>
-      ) : living.length === 0 && keeps.length === 0 ? (
-        <div className="order-2 md:order-none card-paper p-8 sm:p-10 text-center flex flex-col items-center gap-4">
-          <div className="flex items-end justify-center gap-2 mb-1">
-            {[0, 2, 1].map((seed, idx) => (
-              <div
-                key={seed}
-                className="w-16 sm:w-20 bg-[#FFFCF8] p-1 pb-2 rounded-[10px] shadow-paper border border-[#2A2422]/10"
-                style={{ transform: `rotate(${idx === 0 ? -6 : idx === 2 ? 5 : 0}deg)` }}
-              >
-                <img src={createSamplePhoto(seed)} alt="" className="w-full aspect-[4/5] object-cover rounded-[8px]" />
-              </div>
-            ))}
-          </div>
-          <p className="font-serif text-2xl text-[#2A2422]">Your album is empty</p>
-          <p className="text-sm text-[#6F6560] max-w-sm">
-            Three steps: make a page, keep it, open it later. Nothing is uploaded.
-          </p>
-          <p className="font-serif text-lg text-[#2A2422]">{prompt}</p>
-          <button type="button" onClick={onMakeTodayPage} className="btn-secondary">
-            Make this page
-          </button>
-          {firstRun && (
-            <ol className="text-left text-sm text-[#6F6560] space-y-1 max-w-sm">
-              <li>1. Use sample photos, or take your own.</li>
-              <li>2. Name the page and keep it.</li>
-              <li>3. Open it again from this album.</li>
-            </ol>
-          )}
-          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-            <button onClick={onUseSample} className="btn-primary">
-              Use sample photos
-            </button>
-          </div>
-          <button type="button" onClick={onTogether} className="btn-text text-sm">
-            Two of us
-          </button>
-          <button
-            type="button"
-            onClick={() => restoreInputRef.current?.click()}
-            className="text-sm text-[#6F6560] underline underline-offset-2 cursor-pointer"
-          >
-            Receive a page or album
-          </button>
-        </div>
-      ) : living.length === 0 ? (
-        <div className="order-2 md:order-none card-paper p-8 text-center text-sm text-[#6F6560]">
-          Pages put aside are in Album care. They stay on this device.
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="order-2 md:order-none card-paper p-8 text-center text-sm text-[#6F6560]">No pages match that search.</div>
-      ) : !overlayOpen ? (
-        <div className="order-2 md:order-none">
-          <AlbumGallery keeps={filtered} view={albumView} onOpen={openKeep} />
-        </div>
-      ) : null}
-
-      {living.length > 0 && !overlayOpen && (
-        <div className="order-5 md:order-none flex flex-col sm:flex-row gap-2">
+        <div className="flex flex-col sm:flex-row gap-2">
           <button onClick={onTogether} className="btn-secondary w-full sm:w-auto">
             Two of us
           </button>
@@ -1093,6 +1111,18 @@ export const KeepsScreen: React.FC<KeepsScreenProps> = ({
           onBack={() => setBookOpen(false)}
           onAskActions={(keep) => openKeep(keep)}
           notice={selected ? null : notice}
+        />
+      )}
+
+      {monthOpen && monthViewKey && (
+        <MonthAlbum
+          keeps={living}
+          initialMonthKey={monthFilter || monthViewKey}
+          onBack={() => setMonthOpen(false)}
+          onOpenPage={(keep) => {
+            setMonthOpen(false);
+            openKeep(keep);
+          }}
         />
       )}
 
